@@ -54,7 +54,6 @@ import {
   currencyFormat,
   noNaN,
   formatDateTimeForDisplay,
-  formatDateForDisplay,
 } from "../../components/Common";
 import FinanceLayout from "../../layouts/FinanceLayout";
 import ConfirmDialog from "../../components/ConfirmDialog";
@@ -728,7 +727,10 @@ export default function Accounts() {
         const val = params.row.validationDate;
         const ms =
           val && typeof val === "number" && val < 1e10 ? val * 1000 : val;
-        const label = val ? formatDateForDisplay(new Date(ms)) : "Validate";
+        // validationDate is an instant; show it in the viewer's local timezone
+        const label = val
+          ? new Date(ms).toLocaleDateString("en-US")
+          : "Validate";
         const isValidating = validatingAccountId === params.row.accountId;
         return (
           <Tooltip
