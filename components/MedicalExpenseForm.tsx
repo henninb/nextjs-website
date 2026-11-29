@@ -23,6 +23,7 @@ import {
   FamilyMember,
   getFamilyMemberDisplayName,
 } from "../model/FamilyMember";
+import { formatDateForInput, normalizeTransactionDate } from "./Common";
 import useFamilyMemberFetch from "../hooks/useFamilyMemberFetch";
 
 interface MedicalExpenseFormProps {
@@ -178,18 +179,13 @@ export default function MedicalExpenseForm({
     (fm) => fm.familyMemberId === formData.familyMemberId,
   );
 
-  // Helper function to format date for input
-  const formatDateForInput = (date: Date | null | undefined): string => {
-    if (!date) return "";
-    const d = new Date(date);
-    return d.toISOString().split("T")[0]; // Returns YYYY-MM-DD format
-  };
+  // Shared date-only helpers; guard empty values since the shared
+  // normalizer treats a missing date as "now"
+  const toInputValue = (date: Date | null | undefined): string =>
+    date ? formatDateForInput(date) : "";
 
-  // Helper function to parse date from input
-  const parseDateFromInput = (dateString: string): Date | null => {
-    if (!dateString) return null;
-    return new Date(dateString + "T00:00:00");
-  };
+  const parseDateFromInput = (dateString: string): Date | null =>
+    dateString ? normalizeTransactionDate(dateString) : null;
 
   return (
     <Box component="form" onSubmit={handleSubmit} role="form" sx={{ p: 2 }}>
@@ -217,7 +213,7 @@ export default function MedicalExpenseForm({
             type="date"
             fullWidth
             required
-            value={formatDateForInput(formData.serviceDate)}
+            value={toInputValue(formData.serviceDate)}
             onChange={(e) =>
               handleFieldChange(
                 "serviceDate",
@@ -438,7 +434,7 @@ export default function MedicalExpenseForm({
               label="Paid Date"
               type="date"
               fullWidth
-              value={formatDateForInput(formData.paidDate)}
+              value={toInputValue(formData.paidDate)}
               onChange={(e) =>
                 handleFieldChange(
                   "paidDate",

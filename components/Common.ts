@@ -68,6 +68,19 @@ export const formatDateForInput = (date: Date | string): string => {
 };
 
 /**
+ * Today's calendar date in the viewer's local timezone, using the app's
+ * date-only convention (noon UTC). Use this instead of `new Date()` when
+ * defaulting a date-only field such as transactionDate; `new Date()` read
+ * through the UTC helpers becomes tomorrow in the evening for US timezones.
+ */
+export const todayDate = (): Date => {
+  const now = new Date();
+  return new Date(
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0),
+  );
+};
+
+/**
  * Format a date for display in UI components
  *
  * @param date - Date object or string to format

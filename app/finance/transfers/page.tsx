@@ -45,6 +45,7 @@ import {
   normalizeTransactionDate,
   formatDateForInput,
   formatDateForDisplay,
+  todayDate,
 } from "../../../components/Common";
 import { useFinancePageState } from "../../../hooks/useFinancePageState";
 import { useSpinnerEffect } from "../../../hooks/useSpinnerEffect";
@@ -73,7 +74,7 @@ const initialTransferData: Transfer = {
   transferId: 0,
   sourceAccount: "",
   destinationAccount: "",
-  transactionDate: new Date(),
+  transactionDate: todayDate(),
   amount: 0.0,
   activeStatus: true,
 };
@@ -639,7 +640,7 @@ export default function Transfers() {
           margin="normal"
           type="date"
           value={formatDateForInput(
-            transferData?.transactionDate || new Date(),
+            transferData?.transactionDate || todayDate(),
           )}
           onChange={(e) => {
             const normalizedDate = normalizeTransactionDate(e.target.value);

@@ -17,6 +17,7 @@ import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/DeleteRounded";
 import EditIcon from "@mui/icons-material/Edit";
 import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
+import { formatDateForInput, todayDate } from "./Common";
 import useAccountFetch from "../hooks/useAccountFetch";
 import useParameterDelete from "../hooks/useParameterDelete";
 import useParameterFetch from "../hooks/useParameterFetch";
@@ -112,7 +113,7 @@ function deriveBonusConfigs(parameters: Parameter[]): BonusConfig[] {
 
 const emptyForm: BonusFormData = {
   accountNameOwner: "",
-  startDate: new Date().toISOString().split("T")[0],
+  startDate: formatDateForInput(todayDate()),
   targetAmount: "",
   rewardAmount: "",
   windowDays: "",

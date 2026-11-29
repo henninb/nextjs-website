@@ -56,6 +56,7 @@ import {
   normalizeTransactionDate,
   formatDateForInput,
   formatDateForDisplay,
+  todayDate,
 } from "../../../components/Common";
 import { useFinancePageState } from "../../../hooks/useFinancePageState";
 import { useSpinnerEffect } from "../../../hooks/useSpinnerEffect";
@@ -81,7 +82,7 @@ const PAYMENTS_CACHE_ENABLED_KEY = "finance_cache_enabled_payments";
 
 const initialPaymentData: Payment = {
   paymentId: 0,
-  transactionDate: new Date(),
+  transactionDate: todayDate(),
   destinationAccount: "",
   sourceAccount: "",
   activeStatus: true,

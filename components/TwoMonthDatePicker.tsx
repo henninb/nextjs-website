@@ -10,6 +10,7 @@ import {
   formatDateForDisplay,
   formatDateForInput,
   normalizeTransactionDate,
+  todayDate,
 } from "./Common";
 
 const MONTH_NAMES = [
@@ -123,7 +124,7 @@ interface TwoMonthCalendarProps {
 }
 
 function TwoMonthCalendar({ selectedKey, onSelect }: TwoMonthCalendarProps) {
-  const todayKey = useMemo(() => formatDateForInput(new Date()), []);
+  const todayKey = useMemo(() => formatDateForInput(todayDate()), []);
   const [todayYear, todayMonth] = useMemo(
     () => todayKey.split("-").map(Number),
     [todayKey],

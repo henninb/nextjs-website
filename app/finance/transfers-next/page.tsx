@@ -34,6 +34,7 @@ import {
   normalizeTransactionDate,
   formatDateForInput,
   formatDateForDisplay,
+  todayDate,
 } from "../../../components/Common";
 
 import Transfer from "../../../model/Transfer";
@@ -53,7 +54,7 @@ const initialTransferData: Transfer = {
   transferId: 0,
   sourceAccount: "",
   destinationAccount: "",
-  transactionDate: new Date(),
+  transactionDate: todayDate(),
   amount: 0,
   guidSource: "",
   guidDestination: "",
@@ -592,7 +593,7 @@ export default function TransfersNextGen() {
             margin="normal"
             type="date"
             value={formatDateForInput(
-              transferData?.transactionDate || new Date(),
+              transferData?.transactionDate || todayDate(),
             )}
             onChange={(e) => {
               const normalizedDate = normalizeTransactionDate(e.target.value);

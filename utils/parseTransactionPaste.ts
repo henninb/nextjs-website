@@ -1,3 +1,4 @@
+import { todayDate } from "../components/Common";
 import { isAssetAccount, isLiabilityAccount } from "../model/AccountTypeUtils";
 
 /** Represents one transaction row extracted from raw pasted bank statement text. */
@@ -1039,7 +1040,7 @@ export function parseTransactionPaste(
 
       rows.push({
         id: crypto.randomUUID(),
-        date: new Date(),
+        date: todayDate(),
         description: descriptionM,
         notes: "",
         cardholder: "",

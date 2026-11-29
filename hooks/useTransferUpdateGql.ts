@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { graphqlRequest } from "../utils/graphqlClient";
 import Transfer from "../model/Transfer";
 import { createHookLogger } from "../utils/logger";
+import { formatDateForInput } from "../components/Common";
 
 const log = createHookLogger("useTransferUpdateGql");
 
@@ -55,8 +56,7 @@ export default function useTransferUpdateGql() {
 
       // Convert date to LocalDate format (YYYY-MM-DD) for backend compatibility
       const dateToLocalDate = (date: Date | string): string => {
-        const d = date instanceof Date ? date : new Date(date);
-        return d.toISOString().split("T")[0];
+        return formatDateForInput(date);
       };
 
       const input = {

@@ -8,6 +8,7 @@ import { useStandardMutation } from "../utils/queryConfig";
 import { fetchWithErrorHandling, parseResponse } from "../utils/fetchUtils";
 import { QueryKeys } from "../utils/cacheUtils";
 import { createHookLogger } from "../utils/logger";
+import { formatDateForInput } from "../components/Common";
 import { useAuth } from "../components/AuthProvider";
 
 const log = createHookLogger("useMedicalExpenseInsert");
@@ -17,8 +18,7 @@ const log = createHookLogger("useMedicalExpenseInsert");
  */
 const formatDateForBackend = (date: Date | undefined | null): string | null => {
   if (!date) return null;
-  const d = new Date(date);
-  return d.toISOString().split("T")[0];
+  return formatDateForInput(date);
 };
 
 /**

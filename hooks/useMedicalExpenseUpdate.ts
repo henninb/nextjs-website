@@ -9,6 +9,7 @@ import { fetchWithErrorHandling, parseResponse } from "../utils/fetchUtils";
 import { InputSanitizer } from "../utils/validation/sanitization";
 import { QueryKeys } from "../utils/cacheUtils";
 import { createHookLogger } from "../utils/logger";
+import { formatDateForInput } from "../components/Common";
 
 const log = createHookLogger("useMedicalExpenseUpdate");
 
@@ -17,8 +18,7 @@ const log = createHookLogger("useMedicalExpenseUpdate");
  */
 const formatDateForBackend = (date: Date | undefined | null): string | null => {
   if (!date) return null;
-  const d = new Date(date);
-  return d.toISOString().split("T")[0];
+  return formatDateForInput(date);
 };
 
 /**

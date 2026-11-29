@@ -73,6 +73,7 @@ import {
   formatDateForInput,
   formatDateForDisplay,
   formatDateTimeForDisplay,
+  todayDate,
 } from "../../../../components/Common";
 import PageHeader from "../../../../components/PageHeader";
 import DataGridBase from "../../../../components/DataGridBase";
@@ -259,12 +260,10 @@ export default function TransactionsByAccount({
 
     // Date range
     if (transactionFilters.dateRange.start) {
-      f.startDate = transactionFilters.dateRange.start
-        .toISOString()
-        .split("T")[0];
+      f.startDate = formatDateForInput(transactionFilters.dateRange.start);
     }
     if (transactionFilters.dateRange.end) {
-      f.endDate = transactionFilters.dateRange.end.toISOString().split("T")[0];
+      f.endDate = formatDateForInput(transactionFilters.dateRange.end);
     }
 
     // Amount range — send only when explicitly narrowed from the defaults
@@ -332,7 +331,7 @@ export default function TransactionsByAccount({
       currentAccount?.accountType || ("undefined" as AccountType);
 
     return {
-      transactionDate: new Date(),
+      transactionDate: todayDate(),
       accountNameOwner: validAccountNameOwner,
       reoccurringType: "onetime" as ReoccurringType,
       amount: 0.0,
@@ -1960,7 +1959,7 @@ export default function TransactionsByAccount({
             label="Transaction Date"
             fullWidth
             margin="normal"
-            value={transactionData?.transactionDate || new Date()}
+            value={transactionData?.transactionDate || todayDate()}
             onChange={(date) => {
               setTransactionData((prev: Transaction) => ({
                 ...prev,

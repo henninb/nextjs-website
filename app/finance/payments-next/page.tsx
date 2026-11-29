@@ -34,6 +34,7 @@ import {
   normalizeTransactionDate,
   formatDateForInput,
   formatDateForDisplay,
+  todayDate,
 } from "../../../components/Common";
 
 import Payment from "../../../model/Payment";
@@ -54,7 +55,7 @@ const PAYMENTS_NEXT_CACHE_ENABLED_KEY = "finance_cache_enabled_payments_next";
 
 const initialPaymentData: Payment = {
   paymentId: 0,
-  transactionDate: new Date(),
+  transactionDate: todayDate(),
   destinationAccount: "",
   sourceAccount: "",
   activeStatus: true,
@@ -460,7 +461,7 @@ export default function PaymentsNextGen() {
             margin="normal"
             type="date"
             value={formatDateForInput(
-              paymentData?.transactionDate || new Date(),
+              paymentData?.transactionDate || todayDate(),
             )}
             onChange={(e) => {
               const normalizedDate = normalizeTransactionDate(e.target.value);
