@@ -1,5 +1,7 @@
 import { todayDate } from "../components/Common";
 import { isAssetAccount, isLiabilityAccount } from "../model/AccountTypeUtils";
+import { TransactionType } from "../model/TransactionType";
+import { inferTransactionType } from "./inferTransactionType";
 
 /** Represents one transaction row extracted from raw pasted bank statement text. */
 export interface ParsedTransactionRow {
@@ -17,6 +19,12 @@ export interface ParsedTransactionRow {
   amount: number | null;
   /** Non-empty means the row needs manual review before inserting. */
   parseErrors: string[];
+  /**
+   * Transaction type inferred from text the parser discarded while shortening
+   * the description (e.g. "Deposit ACH ... PAYROLL" → "ACME CORPORATION").
+   * When set, it takes precedence over inference from `description`.
+   */
+  typeHint?: TransactionType;
 }
 
 // ─── Supported formats ────────────────────────────────────────────────────────
@@ -71,6 +79,9 @@ export interface ParsedTransactionRow {
 //   , Amount:$1,009.16
 //   , Balance:$1,098.99      ← running balance — ignored
 //   arrow_drop_down          ← UI toggle artifact — ignored
+//   BCU variant: a bare "Sunday, Nov 29" day-group heading (no dash, no
+//   description of its own) precedes the per-transaction headers, and a lone
+//   icon letter ("d") sits between each header and its description. Both are skipped.
 //
 // Format J — Amex-style: date + reward/status on same header line, full cardholder name below:
 //   320261330792487268        ← transaction ID — ignored (not a format header)
@@ -173,6 +184,8 @@ const FORMAT_H = /^Pending\s*\(\d{2}-\d{2}-\d{4}\)/i;
 /** "Tuesday, Apr 28 -" — weekday+date day-section header with amount on follow-on lines. */
 const FORMAT_I =
   /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s*-?$/i;
+/** Single-letter icon glyph text (Material icon ligatures) that appears between a Format I header and its description. */
+const FORMAT_I_ICON_ARTIFACT = /^[a-z]$/i;
 /** "MMM DD, YYYY" — comma + full year distinguishes it from Format C's "MMM DD". */
 const FORMAT_E =
   /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},\s*\d{4}$/i;
@@ -314,6 +327,19 @@ function cleanACHDescription(desc: string): string {
   const coMatch = desc.match(/\bCO:\s+(.+?)\s+Entry Class Code:/i);
   if (coMatch) return coMatch[1].trim();
   return desc;
+}
+
+/**
+ * Infer income/expense/transfer from the full, unshortened Format I description
+ * (its leading "Deposit" / "Withdrawal" word is lost once cleanACHDescription
+ * keeps only the CO: name). Amount sign is deliberately not used here.
+ */
+function formatITypeHint(rawDescription: string): TransactionType | undefined {
+  const fromText = inferTransactionType(rawDescription, null, undefined);
+  if (fromText !== "expense") return fromText; // transfer / income keyword matched
+  if (/^Withdrawal\b/i.test(rawDescription)) return "expense";
+  if (/^Deposit\b/i.test(rawDescription)) return "income";
+  return undefined;
 }
 
 /** A reference/ID token: 6+ chars containing at least one digit (e.g. "261106", "0-2809070C"). */
@@ -794,15 +820,20 @@ export function parseTransactionPaste(
       const date = parseDateWeekdayMonthDay(line, errors);
       i++;
 
-      // Read description: next non-empty, non-header line
+      // Read description: next non-empty, non-header line. Skip icon-ligature
+      // artifacts (e.g. BCU renders a lone "d" before each deposit description).
       let rawDescription = "";
       while (i < lines.length && !isTransactionHeader(lines[i])) {
         const next = lines[i].trim();
         i++;
-        if (!next) continue;
+        if (!next || FORMAT_I_ICON_ARTIFACT.test(next)) continue;
         rawDescription = next;
         break;
       }
+
+      // Bare day-group heading ("Sunday, Nov 29") immediately followed by the
+      // per-transaction header ("Sunday, Nov 29 -") — not a transaction itself.
+      if (!rawDescription) continue;
 
       const description = cleanACHDescription(rawDescription) || rawDescription;
       if (!description) errors.push("Description is empty");
@@ -836,6 +867,7 @@ export function parseTransactionPaste(
         cardholder: "",
         amount,
         parseErrors: errors,
+        typeHint: formatITypeHint(rawDescription),
       });
 
       // ── Format J ────────────────────────────────────────────────────────────

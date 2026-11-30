@@ -141,7 +141,9 @@ export default function PasteTransactionsDialog({
       })(),
       amount: p.amount !== null ? String(p.amount) : "",
       category: "",
-      transactionType: inferTransactionType(p.description, p.amount, accountType),
+      transactionType:
+        p.typeHint ??
+        inferTransactionType(p.description, p.amount, accountType),
       parseErrors: p.parseErrors,
       removed: false,
       selected: true,
@@ -276,7 +278,9 @@ export default function PasteTransactionsDialog({
       // Remove successfully inserted rows so the review table shows only failures
       if (succeededIds.size > 0) {
         setRows((prev) =>
-          prev.map((r) => (succeededIds.has(r.id) ? { ...r, removed: true } : r)),
+          prev.map((r) =>
+            succeededIds.has(r.id) ? { ...r, removed: true } : r,
+          ),
         );
       }
       // Go back to review so the user can patch and retry
@@ -477,11 +481,12 @@ export default function PasteTransactionsDialog({
                                 ? undefined
                                 : undefined,
                             "& td": {
-                              backgroundColor: hasInsertError || hasFieldError
-                                ? "rgba(211,47,47,0.08)"
-                                : hasParseWarning
-                                  ? "rgba(237,108,2,0.08)"
-                                  : "inherit",
+                              backgroundColor:
+                                hasInsertError || hasFieldError
+                                  ? "rgba(211,47,47,0.08)"
+                                  : hasParseWarning
+                                    ? "rgba(237,108,2,0.08)"
+                                    : "inherit",
                             },
                           }}
                         >
@@ -498,7 +503,9 @@ export default function PasteTransactionsDialog({
                           {/* Status icon */}
                           <TableCell>
                             {hasInsertError ? (
-                              <Tooltip title={`Insert failed: ${row.insertError}`}>
+                              <Tooltip
+                                title={`Insert failed: ${row.insertError}`}
+                              >
                                 <ErrorIcon fontSize="small" color="error" />
                               </Tooltip>
                             ) : hasFieldError ? (

@@ -1540,6 +1540,62 @@ TARGET 1234 PINE HOLLOW MN    Sale    **1111    $30.99`;
       expect(row.description).toBe("Deposit Wire Transfer ACME CORP");
       expect(row.amount).toBe(500);
     });
+
+    describe("BCU variant — day-group heading and icon artifact", () => {
+      const achDesc = (trace: string) =>
+        `Deposit ACH PAYCO TYPE: PAYROLL ID: 9000000013 CO: ACME CORPORATION Entry Class Code: PPD ACH Trace Number: ${trace}`;
+      /** BCU block: header, lone "d" icon line, description, amount, balance, toggle. */
+      const blockBcu = (trace: string, amount: string, balance: string) =>
+        `Sunday, Nov 29 -\nd\n${achDesc(trace)}\n, Amount:${amount}\n, Balance:${balance}\narrow_drop_down`;
+
+      const raw = [
+        "",
+        "Sunday, Nov 29",
+        blockBcu("021000000000101", "$1,000.00", "$1,200.00"),
+        blockBcu("021000000000102", "$800.00", "$1,050.00"),
+        blockBcu("021000000000103", "$125.00", "$1,175.00"),
+      ].join("\n");
+
+      it("should not emit a row for the bare day-group heading", () => {
+        expect(parseTransactionPaste(raw, "debit")).toHaveLength(3);
+      });
+
+      it("should skip the icon letter and use the CO: company name", () => {
+        const rows = parseTransactionPaste(raw, "debit");
+        rows.forEach((r) => {
+          expect(r.description).toBe("ACME CORPORATION");
+          expect(r.parseErrors).toHaveLength(0);
+          expect(r.date!.getMonth()).toBe(10); // November
+          expect(r.date!.getDate()).toBe(29);
+        });
+        expect(rows.map((r) => r.amount)).toEqual([1000, 800, 125]);
+      });
+
+      it("should hint income for ACH payroll deposits even though the description is shortened", () => {
+        const rows = parseTransactionPaste(raw, "debit");
+        rows.forEach((r) => expect(r.typeHint).toBe("income"));
+      });
+
+      it("should hint expense for a withdrawal and income for a plain deposit", () => {
+        const [withdrawal, deposit] = parseTransactionPaste(
+          [
+            "Sunday, Nov 29 -\nd\nWithdrawal ACH UTILCO TYPE: BILL CO: CITY POWER Entry Class Code: PPD ACH Trace Number: 1\n, Amount:-$50.00",
+            "Sunday, Nov 29 -\nd\nDeposit Dividend\n, Amount:$0.12",
+          ].join("\n"),
+          "debit",
+        );
+        expect(withdrawal).toMatchObject({
+          description: "CITY POWER",
+          amount: -50,
+          typeHint: "expense",
+        });
+        expect(deposit).toMatchObject({ amount: 0.12, typeHint: "income" });
+      });
+
+      it("should not treat a heading-only paste as a transaction", () => {
+        expect(parseTransactionPaste("Sunday, Nov 29\n", "debit")).toEqual([]);
+      });
+    });
   });
 
   // ── Format J ─────────────────────────────────────────────────────────────
