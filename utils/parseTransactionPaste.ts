@@ -25,6 +25,12 @@ export interface ParsedTransactionRow {
    * When set, it takes precedence over inference from `description`.
    */
   typeHint?: TransactionType;
+  /**
+   * Category inferred from text the parser discarded while shortening the
+   * description (e.g. an ACH "TYPE: PAYROLL" deposit → "paycheck"). When set,
+   * it is used instead of AI categorization.
+   */
+  categoryHint?: string;
 }
 
 // ─── Supported formats ────────────────────────────────────────────────────────
@@ -339,6 +345,12 @@ function formatITypeHint(rawDescription: string): TransactionType | undefined {
   if (fromText !== "expense") return fromText; // transfer / income keyword matched
   if (/^Withdrawal\b/i.test(rawDescription)) return "expense";
   if (/^Deposit\b/i.test(rawDescription)) return "income";
+  return undefined;
+}
+
+/** Category implied by the full Format I description, e.g. ACH payroll → "paycheck". */
+function formatICategoryHint(rawDescription: string): string | undefined {
+  if (/\bPAYROLL\b/i.test(rawDescription)) return "paycheck";
   return undefined;
 }
 
@@ -868,6 +880,7 @@ export function parseTransactionPaste(
         amount,
         parseErrors: errors,
         typeHint: formatITypeHint(rawDescription),
+        categoryHint: formatICategoryHint(rawDescription),
       });
 
       // ── Format J ────────────────────────────────────────────────────────────

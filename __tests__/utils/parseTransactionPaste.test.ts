@@ -1576,6 +1576,18 @@ TARGET 1234 PINE HOLLOW MN    Sale    **1111    $30.99`;
         rows.forEach((r) => expect(r.typeHint).toBe("income"));
       });
 
+      it("should hint the paycheck category for ACH payroll deposits only", () => {
+        const [payroll, dividend] = parseTransactionPaste(
+          [
+            blockBcu("021000000000104", "$10.00", "$20.00"),
+            "Sunday, Nov 29 -\nd\nDeposit Dividend\n, Amount:$0.12",
+          ].join("\n"),
+          "debit",
+        );
+        expect(payroll.categoryHint).toBe("paycheck");
+        expect(dividend.categoryHint).toBeUndefined();
+      });
+
       it("should hint expense for a withdrawal and income for a plain deposit", () => {
         const [withdrawal, deposit] = parseTransactionPaste(
           [

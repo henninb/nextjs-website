@@ -159,11 +159,24 @@ export default function PasteTransactionsDialog({
       { pattern: /^Foreign Currency Purchase\b/i, category: "banking" },
     ];
 
+    // Parser-supplied categories (e.g. ACH payroll → "paycheck") come from text
+    // stripped out of the description, so they skip AI and win outright.
+    const categoryHints = new Map(
+      parsed.filter((p) => p.categoryHint).map((p) => [p.id, p.categoryHint!]),
+    );
+
     // AI categorize sequentially to stay well under the 50 RPM limit
     const categorized = [...editable];
     for (let idx = 0; idx < categorized.length; idx++) {
       const row = categorized[idx];
-      if (row.description) {
+      const hintedCategory = categoryHints.get(row.id);
+      if (hintedCategory) {
+        categorized[idx] = {
+          ...categorized[idx],
+          category: hintedCategory,
+          categoryMetadata: createManualMetadata(),
+        };
+      } else if (row.description) {
         try {
           const result = await getCategoryWithAI(
             row.description,
