@@ -1036,6 +1036,105 @@ $655.44`;
       expect(interest.categoryHint).toBe("banking");
     });
 
+    describe("guardrail — a month-name description is not a Format O header", () => {
+      it("keeps a Format C row whose description is exactly 'May'", () => {
+        const rows = parseTransactionPaste("Apr 16\nMay\n\nJD\n$1.89");
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ description: "May", amount: 1.89 });
+        expect(rows[0].parseErrors).toHaveLength(0);
+      });
+
+      it("keeps a US Bank (Format L) row whose description is exactly 'May'", () => {
+        const rows = parseTransactionPaste("08/28/2026\n\nMay\n$59.97\nPosted");
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ description: "May", amount: 59.97 });
+      });
+
+      it("keeps a Capital One row whose description is a month name", () => {
+        const rows = parseTransactionPaste(
+          "Dec\n01\n\nMay\nTransfer\n-$1.00\n$2.00",
+          "checking",
+        );
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ description: "May", amount: -1 });
+      });
+
+      it("does not treat 'May' + a day number + an unsigned amount as a Capital One header", () => {
+        // Citi (Format E): date, description "May", a line "5", then an unsigned amount.
+        const rows = parseTransactionPaste("Apr 12, 2026\nMay\n5\n$1.89");
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ description: "May", amount: 1.89 });
+      });
+
+      it("Format C skips a stray number line and takes the real $ amount", () => {
+        const rows = parseTransactionPaste("Apr 16\nMay\n5\n$1.89");
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ description: "May", amount: 1.89 });
+        expect(rows[0].parseErrors).toHaveLength(0);
+      });
+
+      it("Format C still accepts a bare amount with cents", () => {
+        const [row] = parseTransactionPaste("Apr 16\nALDI\n\nJD\n1.89");
+        expect(row).toMatchObject({ description: "ALDI", amount: 1.89 });
+      });
+
+      it("rejects a signed amount that is not followed by a running balance", () => {
+        expect(
+          parseTransactionPaste(
+            "Dec\n01\n\nVENMO\nTransfer\n+$1.00\nSOMETHING ELSE",
+            "checking",
+          ),
+        ).toEqual([]);
+      });
+
+      it("accepts a final Capital One block copied without its balance", () => {
+        const rows = parseTransactionPaste(
+          "Dec\n01\n\nVENMO\nTransfer\n+$1.00",
+          "checking",
+        );
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ description: "VENMO", amount: 1 });
+      });
+
+      it("rejects an impossible day number", () => {
+        expect(
+          parseTransactionPaste(
+            "Dec\n45\n\nVENMO\nTransfer\n+$1.00",
+            "checking",
+          ),
+        ).toEqual([]);
+      });
+
+      it("rejects a month + day with no signed amount nearby", () => {
+        expect(
+          parseTransactionPaste(
+            "Dec\n01\n\nA\nB\nC\nD\nE\nF\nG\n+$1.00",
+            "checking",
+          ),
+        ).toEqual([]);
+      });
+
+      it("does not split an all-caps merchant containing TO/FROM", () => {
+        const [row] = parseTransactionPaste(
+          "Dec\n01\n\nBACK TO SCHOOL STORE\nDebit\n-$12.00\n$40.00",
+          "checking",
+        );
+        expect(row).toMatchObject({
+          description: "BACK TO SCHOOL STORE",
+          notes: "",
+          amount: -12,
+        });
+      });
+
+      it("still splits back-to-back Capital One blocks", () => {
+        const rows = parseTransactionPaste(
+          "Dec\n01\n\nVENMO\nTransfer\n+$1.00\n$2.00\nNov\n30\n\nVENMO\nTransfer\n+$3.00\n$1.00",
+          "checking",
+        );
+        expect(rows.map((r) => r.amount)).toEqual([1, 3]);
+      });
+    });
+
     it("should ignore a bare month line that is not followed by a day", () => {
       expect(parseTransactionPaste("Dec\nPAYPAL\n-$1.00", "checking")).toEqual(
         [],

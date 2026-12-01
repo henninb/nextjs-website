@@ -25,6 +25,7 @@ import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteIcon from "@mui/icons-material/DeleteRounded";
 import ErrorIcon from "@mui/icons-material/Error";
 import WarningIcon from "@mui/icons-material/Warning";
@@ -41,6 +42,13 @@ import {
 } from "../utils/ai/categorization";
 import { inferTransactionType } from "../utils/inferTransactionType";
 import { parseTransactionPaste } from "../utils/parseTransactionPaste";
+import {
+  DuplicateMatch,
+  describeDuplicate,
+  duplicateSearchRange,
+  findPasteDuplicates,
+} from "../utils/findPasteDuplicates";
+import { fetchTransactionsByAccountPaged } from "../hooks/useTransactionByAccountFetchPaged";
 import useTransactionInsert from "../hooks/useTransactionInsert";
 import { normalizeTransactionDate, formatDateForInput } from "./Common";
 
@@ -62,7 +70,12 @@ interface EditableRow {
   removed: boolean;
   selected: boolean;
   insertError?: string;
+  /** Existing transaction this row appears to duplicate; such rows start unticked. */
+  duplicateOf?: DuplicateMatch;
 }
+
+/** Most existing transactions fetched for the duplicate check. */
+const DUPLICATE_FETCH_LIMIT = 500;
 
 export interface PasteTransactionsDialogProps {
   open: boolean;
@@ -94,6 +107,8 @@ export default function PasteTransactionsDialog({
   const [insertedCount, setInsertedCount] = useState(0);
   const [failedCount, setFailedCount] = useState(0);
   const [parseErrorMessage, setParseErrorMessage] = useState("");
+  /** Shown in review when the duplicate check could not run fully. */
+  const [duplicateNotice, setDuplicateNotice] = useState("");
 
   // Keep ref in sync on every render so handleParse always reads the latest value
   cardholderNameRef.current = cardholderName;
@@ -110,6 +125,7 @@ export default function PasteTransactionsDialog({
     setInsertedCount(0);
     setFailedCount(0);
     setParseErrorMessage("");
+    setDuplicateNotice("");
   }, []);
 
   const handleClose = useCallback(() => {
@@ -130,7 +146,7 @@ export default function PasteTransactionsDialog({
 
     // Use ref for fresh value (avoids stale-closure issues with useCallback)
     const manualCardholder = cardholderNameRef.current.trim();
-    const editable: EditableRow[] = parsed.map((p) => ({
+    let editable: EditableRow[] = parsed.map((p) => ({
       id: p.id,
       date: p.date ? formatDateForInput(p.date) : "",
       description: p.description,
@@ -148,6 +164,45 @@ export default function PasteTransactionsDialog({
       removed: false,
       selected: true,
     }));
+
+    // Duplicate check: untick rows that match an existing transaction in this
+    // account (same amount, date within a few days). A failed lookup never
+    // blocks the paste — it only shows a notice in review.
+    setDuplicateNotice("");
+    const range = duplicateSearchRange(editable.map((r) => r.date));
+    if (range && accountNameOwner) {
+      try {
+        const page = await fetchTransactionsByAccountPaged(
+          accountNameOwner,
+          0,
+          DUPLICATE_FETCH_LIMIT,
+          range,
+        );
+        const existing = page?.content ?? [];
+        const dupes = findPasteDuplicates(
+          editable.map((r) => ({
+            id: r.id,
+            date: r.date,
+            amount: r.amount === "" ? null : parseFloat(r.amount),
+            description: r.description,
+          })),
+          existing,
+        );
+        editable = editable.map((r) => {
+          const match = dupes.get(r.id);
+          return match ? { ...r, duplicateOf: match, selected: false } : r;
+        });
+        if (page && page.totalElements > existing.length) {
+          setDuplicateNotice(
+            `Only the first ${existing.length} of ${page.totalElements} existing transactions in this date range were checked for duplicates.`,
+          );
+        }
+      } catch {
+        setDuplicateNotice(
+          "Couldn't check for duplicates — review rows against existing transactions before inserting.",
+        );
+      }
+    }
 
     setRows(editable);
     setStep("categorizing");
@@ -308,10 +363,14 @@ export default function PasteTransactionsDialog({
   // Derived state for review step
   const activeRows = rows.filter((r) => !r.removed);
   const selectedRows = activeRows.filter((r) => r.selected);
+  // Select-all only covers rows that are not possible duplicates; those have
+  // to be ticked one by one so a bulk tick can't re-insert them by accident.
+  const bulkSelectableRows = activeRows.filter((r) => !r.duplicateOf);
   const allSelected =
-    activeRows.length > 0 && selectedRows.length === activeRows.length;
-  const someSelected =
-    selectedRows.length > 0 && selectedRows.length < activeRows.length;
+    bulkSelectableRows.length > 0 &&
+    bulkSelectableRows.every((r) => r.selected);
+  const someSelected = selectedRows.length > 0 && !allSelected;
+  const duplicateCount = activeRows.filter((r) => r.duplicateOf).length;
   const ambiguousCount = selectedRows.filter(
     (r) => r.parseErrors.length > 0,
   ).length;
@@ -320,9 +379,14 @@ export default function PasteTransactionsDialog({
   );
   const canInsert = invalidRows.length === 0 && selectedRows.length > 0;
 
+  /** Ticking selects every row except possible duplicates; unticking clears every row. */
   const handleSelectAll = useCallback((checked: boolean) => {
     setRows((prev) =>
-      prev.map((r) => (r.removed ? r : { ...r, selected: checked })),
+      prev.map((r) => {
+        if (r.removed) return r;
+        if (checked && r.duplicateOf) return r;
+        return { ...r, selected: checked };
+      }),
     );
   }, []);
 
@@ -430,6 +494,19 @@ export default function PasteTransactionsDialog({
                   ` (${insertedCount} inserted successfully and removed from this list.)`}
               </Alert>
             )}
+            {duplicateCount > 0 && (
+              <Alert severity="info" sx={{ mb: 2 }}>
+                Possible duplicates: {duplicateCount} (same amount as an
+                existing transaction in this account, dated within 3 days).
+                These start unticked — hover the copy icon to see the match, or
+                tick a row to insert it anyway.
+              </Alert>
+            )}
+            {duplicateNotice && (
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                {duplicateNotice}
+              </Alert>
+            )}
             {ambiguousCount > 0 && (
               <Alert severity="warning" sx={{ mb: 2 }}>
                 {ambiguousCount} row{ambiguousCount !== 1 ? "s" : ""} could not
@@ -452,7 +529,14 @@ export default function PasteTransactionsDialog({
                       <Checkbox
                         checked={allSelected}
                         indeterminate={someSelected}
+                        disabled={
+                          bulkSelectableRows.length === 0 &&
+                          selectedRows.length === 0
+                        }
                         onChange={(e) => handleSelectAll(e.target.checked)}
+                        slotProps={{
+                          input: { "aria-label": "Select all rows" },
+                        }}
                       />
                     </TableCell>
                     <TableCell sx={{ width: 32 }} />
@@ -510,6 +594,11 @@ export default function PasteTransactionsDialog({
                               onChange={(e) =>
                                 handleToggleSelect(row.id, e.target.checked)
                               }
+                              slotProps={{
+                                input: {
+                                  "aria-label": `Select ${row.description || "row"}`,
+                                },
+                              }}
                             />
                           </TableCell>
 
@@ -524,6 +613,15 @@ export default function PasteTransactionsDialog({
                             ) : hasFieldError ? (
                               <Tooltip title="Row has invalid fields — fix before inserting">
                                 <ErrorIcon fontSize="small" color="error" />
+                              </Tooltip>
+                            ) : row.duplicateOf ? (
+                              <Tooltip
+                                title={`Possible duplicate of ${describeDuplicate(row.duplicateOf)}`}
+                              >
+                                <ContentCopyIcon
+                                  fontSize="small"
+                                  color="info"
+                                />
                               </Tooltip>
                             ) : hasParseWarning ? (
                               <Tooltip
@@ -567,6 +665,11 @@ export default function PasteTransactionsDialog({
                                 )
                               }
                               error={isDescInvalid}
+                              helperText={
+                                row.duplicateOf
+                                  ? `Possible duplicate of ${describeDuplicate(row.duplicateOf)}`
+                                  : undefined
+                              }
                               sx={{ minWidth: 180 }}
                             />
                           </TableCell>

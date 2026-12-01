@@ -222,7 +222,16 @@ const US_BANK_PROMO = /extendpay/i;
 const FORMAT_M = /^Expand transaction for Transaction date:/i;
 /** Capital One checking: bare month abbreviation on its own line; the day follows on the next line. */
 const FORMAT_O = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/i;
-const FORMAT_O_DAY = /^\d{1,2}$/;
+/** Day of month, 1–31 (optionally zero-padded). */
+const FORMAT_O_DAY = /^(0?[1-9]|[12]\d|3[01])$/;
+/** Capital One always signs the transaction amount ("+$8.77" / "-$48.00"); the running balance is unsigned. */
+const SIGNED_AMOUNT = /^[+-]\$/;
+/** Capital One's running balance: an unsigned dollar amount on its own line. */
+const UNSIGNED_AMOUNT = /^\$[\d,]+\.\d{2}$/;
+/** Format C amount line: "$1.89", "-$2.25", "+$3.00", or a bare "1.89" with cents. */
+const FORMAT_C_AMOUNT = /^(?:[+]?-?\$-?[\d,]+(?:\.\d+)?|-?[\d,]+\.\d{2})\b/;
+/** How many lines after the day a Format O block may span before its amount. */
+const FORMAT_O_LOOKAHEAD = 6;
 
 const MONTH_IDX: Record<string, number> = {
   jan: 0,
@@ -239,8 +248,35 @@ const MONTH_IDX: Record<string, number> = {
   dec: 11,
 };
 
-/** Returns true when a line begins a new transaction block in any format. */
-function isTransactionHeader(line: string): boolean {
+/**
+ * Format O's header is a bare month ("Dec"), which could also be a description
+ * in another format. All four of these must hold before it counts:
+ *   1. the very next line is a valid day of month (1–31);
+ *   2. within the next few lines there is a dollar line; and
+ *   3. the first dollar line is explicitly signed (+$ / -$), as Capital One's
+ *      amounts always are. Other formats' unsigned "$1.89" fails this check.
+ * So "May" followed by "5" and an unsigned amount is never taken as a header.
+ */
+function isFormatOHeader(lines: string[], idx: number): boolean {
+  if (!FORMAT_O.test(lines[idx]) || !FORMAT_O_DAY.test(lines[idx + 1] ?? "")) {
+    return false;
+  }
+  const end = Math.min(lines.length, idx + 2 + FORMAT_O_LOOKAHEAD);
+  for (let k = idx + 2; k < end; k++) {
+    if (!/^[+-]?\$/.test(lines[k])) continue;
+    if (!SIGNED_AMOUNT.test(lines[k])) return false;
+    // 4. Capital One follows the signed amount with an unsigned running
+    //    balance. Requiring it (or the end of the paste, for a last block
+    //    copied without its balance) rules out a lone signed amount elsewhere.
+    const after = lines.slice(k + 1).find((l) => l !== "");
+    return after === undefined || UNSIGNED_AMOUNT.test(after);
+  }
+  return false;
+}
+
+/** Returns true when lines[idx] begins a new transaction block in any format. */
+function isTransactionHeader(lines: string[], idx: number): boolean {
+  const line = lines[idx];
   return (
     FORMAT_A.test(line) ||
     FORMAT_B.test(line) ||
@@ -254,7 +290,7 @@ function isTransactionHeader(line: string): boolean {
     FORMAT_K.test(line) ||
     FORMAT_L.test(line) ||
     FORMAT_M.test(line) ||
-    FORMAT_O.test(line)
+    isFormatOHeader(lines, idx)
   );
 }
 
@@ -513,7 +549,7 @@ export function parseTransactionPaste(
   while (i < lines.length) {
     const line = lines[i];
 
-    if (!line || !isTransactionHeader(line)) {
+    if (!line || !isTransactionHeader(lines, i)) {
       i++;
       continue;
     }
@@ -712,7 +748,7 @@ export function parseTransactionPaste(
       let description = "";
       let amount: number | null = null;
 
-      while (i < lines.length && !isTransactionHeader(lines[i])) {
+      while (i < lines.length && !isTransactionHeader(lines, i)) {
         const next = lines[i].trim();
         i++;
         if (!next) continue; // blank separator — skip
@@ -762,7 +798,7 @@ export function parseTransactionPaste(
       // Collect the meaningful lines between the date and the amount line,
       // dropping blanks, promo text, and rendering artifacts.
       const blockLines: string[] = [];
-      while (i < lines.length && !isTransactionHeader(lines[i])) {
+      while (i < lines.length && !isTransactionHeader(lines, i)) {
         const next = lines[i].trim();
         if (/^[+]?-?\$/.test(next)) break;
         i++;
@@ -872,7 +908,7 @@ export function parseTransactionPaste(
       // Read description: next non-empty, non-header line. Skip icon-ligature
       // artifacts (e.g. BCU renders a lone "d" before each deposit description).
       let rawDescription = "";
-      while (i < lines.length && !isTransactionHeader(lines[i])) {
+      while (i < lines.length && !isTransactionHeader(lines, i)) {
         const next = lines[i].trim();
         i++;
         if (!next || FORMAT_I_ICON_ARTIFACT.test(next)) continue;
@@ -890,7 +926,7 @@ export function parseTransactionPaste(
 
       // Find ", Amount:$X.XX" line; skip ", Balance:..." and "arrow_drop_down"
       let amount: number | null = null;
-      while (i < lines.length && !isTransactionHeader(lines[i])) {
+      while (i < lines.length && !isTransactionHeader(lines, i)) {
         const next = lines[i].trim();
         i++;
         if (
@@ -932,7 +968,7 @@ export function parseTransactionPaste(
 
       // Read description: first non-empty, non-footer line
       let description = "";
-      while (i < lines.length && !isTransactionHeader(lines[i])) {
+      while (i < lines.length && !isTransactionHeader(lines, i)) {
         const next = lines[i].trim();
         i++;
         if (!next || /^Show Transaction$/i.test(next)) continue;
@@ -990,7 +1026,7 @@ export function parseTransactionPaste(
 
       // Read description
       let descriptionK = "";
-      while (i < lines.length && !isTransactionHeader(lines[i])) {
+      while (i < lines.length && !isTransactionHeader(lines, i)) {
         const next = lines[i].trim();
         i++;
         if (!next) continue;
@@ -1012,7 +1048,7 @@ export function parseTransactionPaste(
 
       // Consume the non-$ category name line and running balance line so the main
       // loop does not stumble on them as malformed headers.
-      while (i < lines.length && !isTransactionHeader(lines[i])) {
+      while (i < lines.length && !isTransactionHeader(lines, i)) {
         const next = lines[i].trim();
         i++;
         if (!next) continue;
@@ -1041,7 +1077,7 @@ export function parseTransactionPaste(
       // (description). This tells the two shapes apart without a distinct header.
       const peekedLines: string[] = [];
       let peekIdx = i;
-      while (peekIdx < lines.length && !isTransactionHeader(lines[peekIdx])) {
+      while (peekIdx < lines.length && !isTransactionHeader(lines, peekIdx)) {
         const next = lines[peekIdx].trim();
         if (/^[+]?-?\$/.test(next)) break;
         if (next && !US_BANK_PROMO.test(next)) peekedLines.push(next);
@@ -1056,7 +1092,7 @@ export function parseTransactionPaste(
       } else {
         // Chase format: date → subtitle → blank → description → domain-line → $amount
         // Skip subtitle line (e.g. "Amazon Marketplace, Amazon.com")
-        while (i < lines.length && !isTransactionHeader(lines[i])) {
+        while (i < lines.length && !isTransactionHeader(lines, i)) {
           const next = lines[i].trim();
           i++;
           if (!next) continue;
@@ -1064,7 +1100,7 @@ export function parseTransactionPaste(
         }
 
         // Read description — next non-empty line
-        while (i < lines.length && !isTransactionHeader(lines[i])) {
+        while (i < lines.length && !isTransactionHeader(lines, i)) {
           const next = lines[i].trim();
           i++;
           if (!next) continue;
@@ -1112,7 +1148,7 @@ export function parseTransactionPaste(
 
       i++;
       let amountM: number | null = null;
-      while (i < lines.length && !isTransactionHeader(lines[i])) {
+      while (i < lines.length && !isTransactionHeader(lines, i)) {
         const next = lines[i].trim();
         i++;
         if (!next) continue;
@@ -1132,19 +1168,14 @@ export function parseTransactionPaste(
       });
 
       // ── Format O — Capital One checking ──────────────────────────────────────
-    } else if (FORMAT_O.test(line)) {
-      // A bare month only starts a block when the next line is the day number.
-      if (!FORMAT_O_DAY.test(lines[i + 1] ?? "")) {
-        i++;
-        continue;
-      }
+    } else if (isFormatOHeader(lines, i)) {
       const date = parseMonthDay(`${line} ${lines[i + 1]}`, errors);
       i += 2;
 
       // Description, then the optional type column, then the signed amount.
       const blockLines: string[] = [];
       let amountO: number | null = null;
-      while (i < lines.length && !isTransactionHeader(lines[i])) {
+      while (i < lines.length && !isTransactionHeader(lines, i)) {
         const next = lines[i];
         i++;
         if (!next) continue;
@@ -1159,7 +1190,10 @@ export function parseTransactionPaste(
       const typeWord = blockLines[1] ?? "";
       let descriptionO = rawDescription;
       let notesO = "";
-      const party = rawDescription.match(/^(.+?)\s+((?:to|from)\s+.+)$/i);
+      // Case-sensitive on purpose: Capital One writes the connector in lowercase
+      // ("PAYPAL to JANE DOE"), while an all-caps merchant name such as
+      // "BACK TO SCHOOL STORE" must not be split.
+      const party = rawDescription.match(/^(.+?)\s+((?:to|from)\s+.+)$/);
       if (party) {
         descriptionO = party[1].trim();
         notesO = party[2].trim();
@@ -1197,7 +1231,7 @@ export function parseTransactionPaste(
       const CARD_MEMBER_LINE = /\bcard member\b/i;
       let anchorIdx = -1;
       let peekIdx = i + 1;
-      while (peekIdx < lines.length && !isTransactionHeader(lines[peekIdx])) {
+      while (peekIdx < lines.length && !isTransactionHeader(lines, peekIdx)) {
         const peeked = lines[peekIdx].trim();
         if (CARD_MEMBER_LINE.test(peeked)) {
           anchorIdx = peekIdx;
@@ -1229,7 +1263,7 @@ export function parseTransactionPaste(
 
         // Cardholder's full name — next non-empty line; keep first name only
         let cardholderN = "";
-        while (i < lines.length && !isTransactionHeader(lines[i])) {
+        while (i < lines.length && !isTransactionHeader(lines, i)) {
           const next = lines[i].trim();
           i++;
           if (!next) continue;
@@ -1270,7 +1304,7 @@ export function parseTransactionPaste(
 
         // Read description: first non-empty, non-footer line
         let description = "";
-        while (i < lines.length && !isTransactionHeader(lines[i])) {
+        while (i < lines.length && !isTransactionHeader(lines, i)) {
           const next = lines[i].trim();
           i++;
           if (!next || /^Show Transaction$/i.test(next)) continue;
@@ -1287,7 +1321,10 @@ export function parseTransactionPaste(
           (next) => {
             if (/^Show Transaction$/i.test(next)) return "stop";
             if (/^[A-Z]{2}$/.test(next)) return "skip"; // JD, AS, etc.
-            return "try";
+            // Only an amount-shaped line counts: "$1.89", "-$2.25", "+$3.00",
+            // or a bare "1.89" with cents. A stray number such as "5" is
+            // skipped instead of being taken as the amount.
+            return FORMAT_C_AMOUNT.test(next) ? "try" : "skip";
           },
           isCreditAccount,
         );
@@ -1409,7 +1446,7 @@ function scanForAmount(
   isCreditAccount = false,
 ): { value: number | null; nextIndex: number } {
   let i = start;
-  while (i < lines.length && !isTransactionHeader(lines[i])) {
+  while (i < lines.length && !isTransactionHeader(lines, i)) {
     const next = lines[i].trim();
     i++;
     if (!next) continue;
