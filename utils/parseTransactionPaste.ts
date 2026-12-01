@@ -88,6 +88,10 @@ export interface ParsedTransactionRow {
 //   BCU variant: a bare "Sunday, Nov 29" day-group heading (no dash, no
 //   description of its own) precedes the per-transaction headers, and a lone
 //   icon letter ("d") sits between each header and its description. Both are skipped.
+//   Descriptions are shortened, with the rest moved to notes:
+//     ACH:      "CO: <name>" becomes the description; the rest of the line goes to notes.
+//     Dividend: "Deposit Dividend Split Rate Annual Percentage Yield ..." →
+//               "Deposit Dividend" + notes "Split Rate Annual Percentage Yield ...".
 //
 // Format J — Amex-style: date + reward/status on same header line, full cardholder name below:
 //   320261330792487268        ← transaction ID — ignored (not a format header)
@@ -325,19 +329,37 @@ function parseDateWeekdayMonthDay(line: string, errors: string[]): Date | null {
 }
 
 /**
- * Shorten a verbose ACH description to the "CO:" company name.
- * E.g. "Deposit ACH PAYCO TYPE: PAYROLL ID: ... CO: ACME CORPORATION Entry Class Code: PPD ..."
- * → "ACME CORPORATION"
+ * Split a Format I (BCU-style) description into a short description and notes.
+ *   ACH:      "Deposit ACH ... CO: ACME CORPORATION Entry Class Code: ..." →
+ *             "ACME CORPORATION" + the line minus the "CO: name" segment.
+ *   Dividend: "Deposit Dividend Split Rate Annual Percentage Yield ..." →
+ *             "Deposit Dividend" + "Split Rate Annual Percentage Yield ...".
+ * Anything else is returned unchanged with empty notes.
  */
-function cleanACHDescription(desc: string): string {
-  const coMatch = desc.match(/\bCO:\s+(.+?)\s+Entry Class Code:/i);
-  if (coMatch) return coMatch[1].trim();
-  return desc;
+function splitFormatIDescription(raw: string): {
+  description: string;
+  notes: string;
+} {
+  const coMatch = raw.match(/\s*\bCO:\s+(.+?)\s+(?=Entry Class Code:)/i);
+  if (coMatch) {
+    return {
+      description: coMatch[1].trim(),
+      notes: raw
+        .replace(coMatch[0], " ")
+        .replace(/\s{2,}/g, " ")
+        .trim(),
+    };
+  }
+  const dividend = raw.match(/^(Deposit Dividend)\b\s*(.*)$/i);
+  if (dividend) {
+    return { description: dividend[1], notes: dividend[2].trim() };
+  }
+  return { description: raw, notes: "" };
 }
 
 /**
  * Infer income/expense/transfer from the full, unshortened Format I description
- * (its leading "Deposit" / "Withdrawal" word is lost once cleanACHDescription
+ * (its leading "Deposit" / "Withdrawal" word is lost once splitFormatIDescription
  * keeps only the CO: name). Amount sign is deliberately not used here.
  */
 function formatITypeHint(rawDescription: string): TransactionType | undefined {
@@ -351,6 +373,7 @@ function formatITypeHint(rawDescription: string): TransactionType | undefined {
 /** Category implied by the full Format I description, e.g. ACH payroll → "paycheck". */
 function formatICategoryHint(rawDescription: string): string | undefined {
   if (/\bPAYROLL\b/i.test(rawDescription)) return "paycheck";
+  if (/^Deposit Dividend\b/i.test(rawDescription)) return "banking";
   return undefined;
 }
 
@@ -847,7 +870,8 @@ export function parseTransactionPaste(
       // per-transaction header ("Sunday, Nov 29 -") — not a transaction itself.
       if (!rawDescription) continue;
 
-      const description = cleanACHDescription(rawDescription) || rawDescription;
+      const split = splitFormatIDescription(rawDescription);
+      const description = split.description || rawDescription;
       if (!description) errors.push("Description is empty");
 
       // Find ", Amount:$X.XX" line; skip ", Balance:..." and "arrow_drop_down"
@@ -875,7 +899,7 @@ export function parseTransactionPaste(
         id: crypto.randomUUID(),
         date,
         description,
-        notes: "",
+        notes: split.notes,
         cardholder: "",
         amount,
         parseErrors: errors,

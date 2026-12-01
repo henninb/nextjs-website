@@ -1585,7 +1585,43 @@ TARGET 1234 PINE HOLLOW MN    Sale    **1111    $30.99`;
           "debit",
         );
         expect(payroll.categoryHint).toBe("paycheck");
-        expect(dividend.categoryHint).toBeUndefined();
+        expect(dividend.categoryHint).toBe("banking");
+      });
+
+      it("should move the ACH remainder (minus the CO: name) into notes", () => {
+        const [row] = parseTransactionPaste(
+          blockBcu("021000000000105", "$10.00", "$20.00"),
+          "debit",
+        );
+        expect(row.description).toBe("ACME CORPORATION");
+        expect(row.notes).toBe(
+          "Deposit ACH PAYCO TYPE: PAYROLL ID: 9000000013 Entry Class Code: PPD ACH Trace Number: 021000000000105",
+        );
+      });
+
+      it("should shorten a dividend to 'Deposit Dividend' and move the rate detail into notes", () => {
+        const dividendBlock = (rate: string, amount: string) =>
+          `Monday, Nov 30\nMonday, Nov 30 -\nd\nDeposit Dividend Split Rate Annual Percentage Yield Earned ${rate} from 11/01/26 through 11/30/26\n, Amount:${amount}\n, Balance:$1,000.00\narrow_drop_down\n\n`;
+        const rows = parseTransactionPaste(
+          dividendBlock("1.23%", "$12.34") +
+            dividendBlock("2.34%", "$1,234.56") +
+            "arrow_drop_up",
+          "savings",
+        );
+        expect(rows).toHaveLength(2);
+        expect(rows[0]).toMatchObject({
+          description: "Deposit Dividend",
+          notes:
+            "Split Rate Annual Percentage Yield Earned 1.23% from 11/01/26 through 11/30/26",
+          amount: 12.34,
+          typeHint: "income",
+          categoryHint: "banking",
+          parseErrors: [],
+        });
+        expect(rows[1]).toMatchObject({
+          description: "Deposit Dividend",
+          amount: 1234.56,
+        });
       });
 
       it("should hint expense for a withdrawal and income for a plain deposit", () => {
