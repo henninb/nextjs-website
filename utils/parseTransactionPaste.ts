@@ -1246,6 +1246,16 @@ export function parseTransactionPaste(
   const TARGET_ONLINE = /^TARGET\.?COM\b/i;
   const TARGET_STORE = /^TARGET\b\s*(.*)$/i;
   for (const row of rows) {
+    // Wells Fargo's newer wording drops "ONLINE" ("TRANSFER FROM ... REF #OP...");
+    // normalize it so these rows group with the older "ONLINE TRANSFER" ones.
+    const bareTransfer = row.description.match(
+      /^TRANSFER\s+((?:FROM|TO)\b.*)$/i,
+    );
+    if (bareTransfer) {
+      row.notes = bareTransfer[1].trim();
+      row.description = "ONLINE TRANSFER";
+      continue;
+    }
     for (const prefix of ["ONLINE TRANSFER", "ATM WITHDRAWAL"]) {
       if (new RegExp(`^${prefix}\\b`, "i").test(row.description)) {
         row.notes = row.description.slice(prefix.length).trim();

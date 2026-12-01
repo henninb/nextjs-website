@@ -958,6 +958,30 @@ $655.44`;
 
   // ── Format F ─────────────────────────────────────────────────────────────
 
+  describe("Wells Fargo bare 'TRANSFER FROM' wording", () => {
+    it("should normalize it to ONLINE TRANSFER and move the rest to notes", () => {
+      const [row] = parseTransactionPaste(
+        "11/30/26    TRANSFER FROM DOE J REF #AB1234CDEF SAMPLE SAVINGS CAR INSURANCE    $50.00",
+        "checking",
+      );
+      expect(row.description).toBe("ONLINE TRANSFER");
+      expect(row.notes).toBe(
+        "FROM DOE J REF #AB1234CDEF SAMPLE SAVINGS CAR INSURANCE",
+      );
+      expect(row.amount).toBe(50);
+      expect(row.parseErrors).toHaveLength(0);
+    });
+
+    it("should not treat a description merely starting with TRANSFER as a bank transfer", () => {
+      const [row] = parseTransactionPaste(
+        "11/30/26    TRANSFERWISE PAYMENT    $5.00",
+        "checking",
+      );
+      expect(row.description).toBe("TRANSFERWISE PAYMENT");
+      expect(row.notes).toBe("");
+    });
+  });
+
   describe("Format F — labeled row header with inline amount", () => {
     it("should parse a single transaction with inline amount", () => {
       const [row] = parseTransactionPaste(
