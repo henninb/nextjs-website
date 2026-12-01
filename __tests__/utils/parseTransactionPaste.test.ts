@@ -958,6 +958,91 @@ $655.44`;
 
   // ── Format F ─────────────────────────────────────────────────────────────
 
+  describe("Format O — Capital One checking (month and day on separate lines)", () => {
+    const blockO = (
+      month: string,
+      day: string,
+      desc: string,
+      type: string,
+      amount: string,
+      balance: string,
+    ) => `${month}\n${day}\n\n${desc}\n${type}\n${amount}\n${balance}`;
+
+    const raw = [
+      blockO(
+        "Dec",
+        "01",
+        "PAYPAL to JANE DOE",
+        "Transfer",
+        "-$48.00",
+        "$58.78",
+      ),
+      blockO(
+        "Dec",
+        "01",
+        "PAYPAL from JANE DOE",
+        "Transfer",
+        "+$8.77",
+        "$106.78",
+      ),
+      blockO(
+        "Nov",
+        "30",
+        "Monthly Interest Paid",
+        "Interest",
+        "+$0.01",
+        "$98.01",
+      ),
+      blockO("Nov", "30", "VENMO", "Transfer", "+$73.00", "$123.00"),
+      blockO("Nov", "27", "SAMPLE CU", "Transfer", "-$136.68", "$50.00"),
+    ].join("\n");
+
+    it("should emit one row per block and ignore the running balance", () => {
+      const rows = parseTransactionPaste(raw, "checking");
+      expect(rows.map((r) => r.amount)).toEqual([-48, 8.77, 0.01, 73, -136.68]);
+      rows.forEach((r) => expect(r.parseErrors).toHaveLength(0));
+    });
+
+    it("should combine the month and day lines into the date", () => {
+      const [first, , interest] = parseTransactionPaste(raw, "checking");
+      expect(first.date!.getMonth()).toBe(11);
+      expect(first.date!.getDate()).toBe(1);
+      expect(interest.date!.getMonth()).toBe(10);
+      expect(interest.date!.getDate()).toBe(30);
+    });
+
+    it("should split '<NAME> to/from <PERSON>' into description and notes", () => {
+      const [to, from, interest, venmo] = parseTransactionPaste(
+        raw,
+        "checking",
+      );
+      expect(to).toMatchObject({ description: "PAYPAL", notes: "to JANE DOE" });
+      expect(from).toMatchObject({
+        description: "PAYPAL",
+        notes: "from JANE DOE",
+      });
+      expect(interest).toMatchObject({
+        description: "Monthly Interest Paid",
+        notes: "",
+      });
+      expect(venmo).toMatchObject({ description: "VENMO", notes: "" });
+    });
+
+    it("should map the type column to type and category hints", () => {
+      const [to, , interest] = parseTransactionPaste(raw, "checking");
+      expect(to.typeHint).toBe("transfer");
+      expect(to.categoryHint).toBeUndefined();
+      expect(interest.typeHint).toBe("income");
+      expect(interest.categoryHint).toBe("banking");
+    });
+
+    it("should ignore a bare month line that is not followed by a day", () => {
+      expect(parseTransactionPaste("Dec\nPAYPAL\n-$1.00", "checking")).toEqual(
+        [],
+      );
+    });
+  });
+
   describe("Wells Fargo bare 'TRANSFER FROM' wording", () => {
     it("should normalize it to ONLINE TRANSFER and move the rest to notes", () => {
       const [row] = parseTransactionPaste(

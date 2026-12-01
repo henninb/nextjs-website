@@ -173,6 +173,16 @@ export interface ParsedTransactionRow {
 //   Mark T Sample          ← cardholder full name — first name captured
 //   $52.93                     ← transaction amount
 //
+// Format O — Capital One checking website (month and day on separate lines):
+//   Dec                        ← bare month abbreviation
+//   01                         ← day of month
+//                              ← blank
+//   PAYPAL to JANE DOE         ← description — "<NAME> to/from <PERSON>" splits to
+//                                 "PAYPAL" + notes "to JANE DOE"
+//   Transfer                   ← type column: Transfer → transfer, Interest → income
+//   -$48.00                    ← signed amount ("+$" = deposit, "-$" = withdrawal)
+//   $58.78                     ← running balance — ignored
+//
 // Rules shared by all formats:
 //   • Reference / suffix lines starting with '#' are ignored.
 //   • Only the FIRST dollar amount on an amount line is captured.
@@ -210,6 +220,9 @@ const FORMAT_L = /^\d{1,2}\/\d{1,2}\/\d{4}$/;
 const US_BANK_PROMO = /extendpay/i;
 /** Bank of America pending-transactions table export. */
 const FORMAT_M = /^Expand transaction for Transaction date:/i;
+/** Capital One checking: bare month abbreviation on its own line; the day follows on the next line. */
+const FORMAT_O = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/i;
+const FORMAT_O_DAY = /^\d{1,2}$/;
 
 const MONTH_IDX: Record<string, number> = {
   jan: 0,
@@ -240,7 +253,8 @@ function isTransactionHeader(line: string): boolean {
     FORMAT_I.test(line) ||
     FORMAT_K.test(line) ||
     FORMAT_L.test(line) ||
-    FORMAT_M.test(line)
+    FORMAT_M.test(line) ||
+    FORMAT_O.test(line)
   );
 }
 
@@ -1115,6 +1129,63 @@ export function parseTransactionPaste(
         cardholder: "",
         amount: amountM,
         parseErrors: errors,
+      });
+
+      // ── Format O — Capital One checking ──────────────────────────────────────
+    } else if (FORMAT_O.test(line)) {
+      // A bare month only starts a block when the next line is the day number.
+      if (!FORMAT_O_DAY.test(lines[i + 1] ?? "")) {
+        i++;
+        continue;
+      }
+      const date = parseMonthDay(`${line} ${lines[i + 1]}`, errors);
+      i += 2;
+
+      // Description, then the optional type column, then the signed amount.
+      const blockLines: string[] = [];
+      let amountO: number | null = null;
+      while (i < lines.length && !isTransactionHeader(lines[i])) {
+        const next = lines[i];
+        i++;
+        if (!next) continue;
+        if (/^[+-]?\$/.test(next)) {
+          amountO = parseFirstAmount(next, isCreditAccount);
+          break; // the running-balance line after this is left for the main loop to skip
+        }
+        blockLines.push(next);
+      }
+
+      const rawDescription = blockLines[0] ?? "";
+      const typeWord = blockLines[1] ?? "";
+      let descriptionO = rawDescription;
+      let notesO = "";
+      const party = rawDescription.match(/^(.+?)\s+((?:to|from)\s+.+)$/i);
+      if (party) {
+        descriptionO = party[1].trim();
+        notesO = party[2].trim();
+      }
+      if (!descriptionO) errors.push("Description is empty");
+      if (amountO === null) errors.push("No amount found");
+
+      let typeHintO: TransactionType | undefined;
+      let categoryHintO: string | undefined;
+      if (/^Transfer$/i.test(typeWord)) {
+        typeHintO = "transfer";
+      } else if (/^Interest$/i.test(typeWord)) {
+        typeHintO = "income";
+        categoryHintO = "banking";
+      }
+
+      rows.push({
+        id: crypto.randomUUID(),
+        date,
+        description: descriptionO,
+        notes: notesO,
+        cardholder: "",
+        amount: amountO,
+        parseErrors: errors,
+        typeHint: typeHintO,
+        categoryHint: categoryHintO,
       });
 
       // ── Format C / Format N ─────────────────────────────────────────────────
