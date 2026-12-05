@@ -155,11 +155,17 @@ export interface ParsedTransactionRow {
 //   Note: when the date appears as "May 28, 2026" (MMM DD, YYYY) the same
 //   Chase block structure is handled transparently by Format E.
 //
-// Format M — Bank of America pending-transactions table export:
+// Format M — Bank of America credit card activity table:
+//   Pending row:
 //   Expand transaction for Transaction date: Pending DESCRIPTION Pending    Expand transactionDESCRIPTION    Type TYPE
 //   $AMOUNT    $BALANCE
-//   ↑ no real posting date exists yet (still pending) — defaults to today, flagged for review
+//   ↑ no real posting date exists yet — defaults to today, flagged for review
+//   Posted row (the date takes the place of both "Pending" words):
+//   Expand transaction for Transaction date: 12/04/2026 DESCRIPTION 12/04/2026    Expand transaction for Transaction date: 12/04/2026DESCRIPTION    Type Purchases
+//   -$397.00    $66.89
 //   ↑ balance is the second $ value on the amount line — ignored
+//   ↑ "Type Payment" rows get type transfer and category bill_pay
+//   Column-header lines above the rows ("Posting Date in chronological order…") are ignored.
 //
 // Format N — Amex website "Activity" table view (bare "MMM D" header, same as
 // Format C, but distinguished by a "Supplementary card member" / "Card member"
@@ -1130,21 +1136,38 @@ export function parseTransactionPaste(
         parseErrors: errors,
       });
 
-      // ── Format M — Bank of America pending transaction ───────────────────────
+      // ── Format M — Bank of America credit card ───────────────────────────────
     } else if (FORMAT_M.test(line)) {
-      // "Expand transaction for Transaction date: Pending DESC Pending    Expand transactionDESC    Type TYPE"
+      // Pending: "Expand transaction for Transaction date: Pending DESC Pending    Expand transactionDESC    Type TYPE"
+      // Posted:  "Expand transaction for Transaction date: 12/04/2026 DESC 12/04/2026    Expand transaction for Transaction date: 12/04/2026DESC    Type TYPE"
+      // The date token (or "Pending") appears before and after the description.
+      // The greedy ".*" before "Type" anchors on the LAST "Type " column.
       const m = line.match(
-        /^Expand transaction for Transaction date:\s+Pending\s+(.+?)\s+Pending\s+Expand transaction.+?Type\s+.+$/i,
+        /^Expand transaction for Transaction date:\s+(Pending|\d{1,2}\/\d{1,2}\/\d{4})\s+(.+?)\s+(?:Pending|\d{1,2}\/\d{1,2}\/\d{4})\s+Expand transaction.*\s+Type\s+(.+)$/i,
       );
       let descriptionM = "";
+      let dateM: Date | null = null;
+      let typeHintM: TransactionType | undefined;
+      let categoryHintM: string | undefined;
       if (m) {
-        descriptionM = m[1].trim();
+        descriptionM = m[2].trim();
+        if (/^Pending$/i.test(m[1])) {
+          // No posting date exists yet — default to today and flag for the user to confirm/adjust.
+          dateM = todayDate();
+          errors.push("Transaction is pending — confirm the posting date");
+        } else {
+          dateM = parseDateStr(m[1], errors);
+        }
+        // BoA's "Type" column: a card payment is a transfer from another
+        // account, recorded like your existing payments (bill_pay).
+        if (/^Payments?$/i.test(m[3].trim())) {
+          typeHintM = "transfer";
+          categoryHintM = "bill_pay";
+        }
       } else {
         errors.push("Header did not match expected format");
       }
       if (!descriptionM) errors.push("Description is empty");
-      // No posting date exists yet — default to today and flag for the user to confirm/adjust.
-      errors.push("Transaction is pending — confirm the posting date");
 
       i++;
       let amountM: number | null = null;
@@ -1159,12 +1182,14 @@ export function parseTransactionPaste(
 
       rows.push({
         id: crypto.randomUUID(),
-        date: todayDate(),
+        date: dateM,
         description: descriptionM,
         notes: "",
         cardholder: "",
         amount: amountM,
         parseErrors: errors,
+        typeHint: typeHintM,
+        categoryHint: categoryHintM,
       });
 
       // ── Format O — Capital One checking ──────────────────────────────────────

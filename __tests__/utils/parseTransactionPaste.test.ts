@@ -2410,6 +2410,95 @@ $116.90`;
     });
   });
 
+  /** Format M posted row: the date appears where "Pending" does on a pending row. */
+  function blockMPosted(
+    date: string,
+    desc: string,
+    type: string,
+    amount: string,
+    balance: string,
+  ): string {
+    return `Expand transaction for Transaction date: ${date} ${desc} ${date}    Expand transaction for Transaction date: ${date}${desc}    Type ${type}\n${amount}    ${balance}`;
+  }
+
+  describe("Format M — Bank of America posted transactions", () => {
+    const COLUMN_HEADERS =
+      "Posting Date in chronological order↓    sort byDescription in alphabetical order    Type Expand Type of transactions\nsort byAmount in ascending order    Balance";
+
+    const raw = [
+      COLUMN_HEADERS,
+      blockM("SAMPLE WINGS 1234", "Temporary Transactions", "$20.61", "$88.73"),
+      blockMPosted(
+        "12/04/2026",
+        "SAMPLE COFFEE T1 CONC C MS SPRINGFIELD MN",
+        "Purchases",
+        "$1.23",
+        "$68.12",
+      ),
+      blockMPosted(
+        "11/27/2026",
+        "SAMPLE ELECTRONIC PAYMENT",
+        "Payment",
+        "-$397.00",
+        "$66.89",
+      ),
+    ].join("\n");
+
+    it("parses pending and posted rows together, ignoring the column headers", () => {
+      const rows = parseTransactionPaste(raw, "credit");
+      expect(rows.map((r) => r.description)).toEqual([
+        "SAMPLE WINGS 1234",
+        "SAMPLE COFFEE T1 CONC C MS SPRINGFIELD",
+        "SAMPLE ELECTRONIC PAYMENT",
+      ]);
+      expect(rows.map((r) => r.amount)).toEqual([20.61, 1.23, -397]);
+    });
+
+    it("uses the posted date and does not flag posted rows as pending", () => {
+      const [, purchase, payment] = parseTransactionPaste(raw, "credit");
+      expect(purchase.parseErrors).toHaveLength(0);
+      expect(purchase.date!.getFullYear()).toBe(2026);
+      expect(purchase.date!.getMonth()).toBe(11);
+      expect(purchase.date!.getDate()).toBe(4);
+      expect(payment.parseErrors).toHaveLength(0);
+      expect(payment.date!.getMonth()).toBe(10);
+      expect(payment.date!.getDate()).toBe(27);
+    });
+
+    it("still flags the pending row for review", () => {
+      const [pending] = parseTransactionPaste(raw, "credit");
+      expect(pending.parseErrors).toContain(
+        "Transaction is pending — confirm the posting date",
+      );
+    });
+
+    it("hints transfer + bill_pay for a Payment row only", () => {
+      const [pending, purchase, payment] = parseTransactionPaste(raw, "credit");
+      expect(payment).toMatchObject({
+        typeHint: "transfer",
+        categoryHint: "bill_pay",
+      });
+      expect(purchase.typeHint).toBeUndefined();
+      expect(purchase.categoryHint).toBeUndefined();
+      expect(pending.typeHint).toBeUndefined();
+    });
+
+    it("takes the last 'Type' column even if the description contains 'Type'", () => {
+      const [row] = parseTransactionPaste(
+        blockMPosted(
+          "12/01/2026",
+          "TYPE A SHOP",
+          "Purchases",
+          "$5.00",
+          "$9.00",
+        ),
+        "credit",
+      );
+      expect(row.description).toBe("TYPE A SHOP");
+      expect(row.parseErrors).toHaveLength(0);
+    });
+  });
+
   // ── Mixed formats ─────────────────────────────────────────────────────────
 
   describe("mixed formats in one paste", () => {
