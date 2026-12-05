@@ -2501,6 +2501,88 @@ $116.90`;
 
   // ── Mixed formats ─────────────────────────────────────────────────────────
 
+  // ── Format P ─────────────────────────────────────────────────────────────
+
+  /** Format P: Menards BIG Card pending-transactions table. */
+  const FORMAT_P_TABLE_HEADER = [
+    "Pending Transactions",
+    "More Information",
+    "",
+    "Print",
+    "Date",
+    "Description",
+    "Category",
+    "Card",
+    "Amount",
+    "Details",
+  ].join("\n");
+
+  function blockP(desc: string, category: string, amount: string): string {
+    return ["Pending", "", desc, category, "Jane D. ...0002", amount].join(
+      "\n",
+    );
+  }
+
+  describe("Format P — Menards BIG Card pending transactions", () => {
+    it("should parse the pasted table including its column headers", () => {
+      const raw = [
+        FORMAT_P_TABLE_HEADER,
+        blockP("Menards", "Merchandise", "$0.32"),
+        blockP("Menards", "Merchandise", "$2.90"),
+      ].join("\n");
+      const rows = parseTransactionPaste(raw, "credit");
+
+      expect(rows).toHaveLength(2);
+      expect(rows.map((r) => r.description)).toEqual(["Menards", "Menards"]);
+      expect(rows.map((r) => r.amount)).toEqual([0.32, 2.9]);
+      expect(rows.map((r) => r.cardholder)).toEqual(["Jane", "Jane"]);
+      expect(rows.every((r) => r.notes === "")).toBe(true);
+    });
+
+    it("should default the date to today and flag the row as pending for review", () => {
+      const [row] = parseTransactionPaste(
+        blockP("Menards", "Merchandise", "$0.32"),
+      );
+      const today = new Date();
+      expect(row.date).toBeInstanceOf(Date);
+      expect(row.date!.getUTCFullYear()).toBe(today.getFullYear());
+      expect(row.date!.getUTCMonth()).toBe(today.getMonth());
+      expect(row.date!.getUTCDate()).toBe(today.getDate());
+      expect(row.parseErrors).toEqual([
+        "Transaction is pending — confirm the posting date",
+      ]);
+    });
+
+    it("should parse a row with no category line", () => {
+      const raw = ["Pending", "Menards", "Jane D. ...0002", "$4.15"].join("\n");
+      const [row] = parseTransactionPaste(raw);
+      expect(row.description).toBe("Menards");
+      expect(row.amount).toBe(4.15);
+    });
+
+    it("should keep a negative amount (return / credit)", () => {
+      const [row] = parseTransactionPaste(
+        blockP("Menards", "Merchandise", "-$12.99"),
+        "credit",
+      );
+      expect(row.amount).toBe(-12.99);
+    });
+
+    it("should not treat a Format C 'Pending' status line as a header", () => {
+      const raw = ["Apr 16", "Pending", "ALDI", "", "JD", "$1.89"].join("\n");
+      const rows = parseTransactionPaste(raw);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].description).toBe("ALDI");
+      expect(rows[0].amount).toBe(1.89);
+    });
+
+    it("should ignore a bare 'Pending' line with no card line after it", () => {
+      expect(
+        parseTransactionPaste(["Pending", "Menards", "$4.15"].join("\n")),
+      ).toEqual([]);
+    });
+  });
+
   describe("mixed formats in one paste", () => {
     it("should parse Format A and Format C in the same paste", () => {
       const raw = [

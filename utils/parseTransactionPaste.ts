@@ -189,6 +189,18 @@ export interface ParsedTransactionRow {
 //   -$48.00                    ← signed amount ("+$" = deposit, "-$" = withdrawal)
 //   $58.78                     ← running balance — ignored
 //
+// Format P — Menards BIG Card pending-transactions table (column headers
+// "Date / Description / Category / Card / Amount / Details" are ignored):
+//   Pending                    ← date column — no posting date exists yet, so
+//                                 the date defaults to today, flagged for review
+//                              ← blank
+//   Menards                    ← description
+//   Merchandise                ← category column — ignored (AI will categorize)
+//   Brian H. ...0002           ← cardholder + masked card — anchor line; first name captured
+//   $0.32                      ← transaction amount
+//   A bare "Pending" line is only a header when the card line and amount follow,
+//   so the optional "Pending" status line inside Format C / N blocks is unaffected.
+//
 // Rules shared by all formats:
 //   • Reference / suffix lines starting with '#' are ignored.
 //   • Only the FIRST dollar amount on an amount line is captured.
@@ -239,6 +251,13 @@ const FORMAT_C_AMOUNT = /^(?:[+]?-?\$-?[\d,]+(?:\.\d+)?|-?[\d,]+\.\d{2})\b/;
 /** How many lines after the day a Format O block may span before its amount. */
 const FORMAT_O_LOOKAHEAD = 6;
 
+/** Menards BIG Card: bare "Pending" in the date column. */
+const FORMAT_P = /^Pending$/i;
+/** Menards BIG Card cardholder line: "Brian H. ...0002" (name, then masked card number). */
+const FORMAT_P_CARD = /^(.+?)\s*(?:\.{3}|\u2026)\s*\d{4}$/;
+/** Menards BIG Card amount line: "$0.32", "-$2.90". */
+const FORMAT_P_AMOUNT = /^[+-]?\$[\d,]+\.\d{2}$/;
+
 const MONTH_IDX: Record<string, number> = {
   jan: 0,
   feb: 1,
@@ -280,6 +299,29 @@ function isFormatOHeader(lines: string[], idx: number): boolean {
   return false;
 }
 
+/**
+ * Format P's header is a bare "Pending", which Formats C and N also use as an
+ * optional status line inside their blocks. It only counts as a header when
+ * the next non-blank lines are: description, optional category, a masked card
+ * line ("Brian H. ...0002"), then the amount.
+ */
+function formatPLines(lines: string[], idx: number): string[] | null {
+  if (!FORMAT_P.test(lines[idx])) return null;
+  const following: string[] = [];
+  for (let k = idx + 1; k < lines.length && following.length < 4; k++) {
+    if (lines[k]) following.push(lines[k]);
+  }
+  for (const cardIdx of [1, 2]) {
+    if (
+      FORMAT_P_CARD.test(following[cardIdx] ?? "") &&
+      FORMAT_P_AMOUNT.test(following[cardIdx + 1] ?? "")
+    ) {
+      return following.slice(0, cardIdx + 2);
+    }
+  }
+  return null;
+}
+
 /** Returns true when lines[idx] begins a new transaction block in any format. */
 function isTransactionHeader(lines: string[], idx: number): boolean {
   const line = lines[idx];
@@ -296,7 +338,8 @@ function isTransactionHeader(lines: string[], idx: number): boolean {
     FORMAT_K.test(line) ||
     FORMAT_L.test(line) ||
     FORMAT_M.test(line) ||
-    isFormatOHeader(lines, idx)
+    isFormatOHeader(lines, idx) ||
+    formatPLines(lines, idx) !== null
   );
 }
 
@@ -1245,6 +1288,40 @@ export function parseTransactionPaste(
         parseErrors: errors,
         typeHint: typeHintO,
         categoryHint: categoryHintO,
+      });
+
+      // ── Format P — Menards BIG Card pending ─────────────────────────────────
+    } else if (formatPLines(lines, i) !== null) {
+      const blockP = formatPLines(lines, i)!;
+      const descriptionP = blockP[0];
+      const cardLine = blockP[blockP.length - 2];
+      const amountP = parseFirstAmount(
+        blockP[blockP.length - 1],
+        isCreditAccount,
+      );
+      const holder = cardLine.match(FORMAT_P_CARD)?.[1] ?? "";
+      const cardholderP = holder.split(/\s+/)[0] ?? "";
+
+      // Skip past the amount line this block consumed.
+      let consumed = 0;
+      i++;
+      while (i < lines.length && consumed < blockP.length) {
+        if (lines[i]) consumed++;
+        i++;
+      }
+
+      // No posting date exists yet — default to today and flag for review.
+      errors.push("Transaction is pending — confirm the posting date");
+      if (amountP === null) errors.push("No amount found");
+
+      rows.push({
+        id: crypto.randomUUID(),
+        date: todayDate(),
+        description: descriptionP,
+        notes: "",
+        cardholder: cardholderP,
+        amount: amountP,
+        parseErrors: errors,
       });
 
       // ── Format C / Format N ─────────────────────────────────────────────────
