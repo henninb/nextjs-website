@@ -111,6 +111,11 @@ import TransactionCard from "../../../../components/TransactionCard";
 import TransactionCardSkeleton from "../../../../components/TransactionCardSkeleton";
 import ViewToggle from "../../../../components/ViewToggle";
 import PasteTransactionsDialog from "../../../../components/PasteTransactionsDialog";
+import SmallBalanceMenu from "../../../../components/SmallBalanceMenu";
+import {
+  isAssetAccount,
+  isCreditCardAccount,
+} from "../../../../model/AccountTypeUtils";
 
 import { useAuth } from "../../../../components/AuthProvider";
 import { useUI } from "../../../../contexts/UIContext";
@@ -520,6 +525,22 @@ export default function TransactionsByAccount({
         (account) => account.accountNameOwner === validAccountNameOwner,
       ) ?? null,
     [fetchedAccounts, validAccountNameOwner],
+  );
+
+  // Small-balance quick actions: pay-down sources and the default payer.
+  const paymentSourceAccounts = useMemo(
+    () =>
+      (fetchedAccounts ?? [])
+        .filter((a) => a.activeStatus && isAssetAccount(a.accountType))
+        .map((a) => a.accountNameOwner)
+        .sort(),
+    [fetchedAccounts],
+  );
+  const defaultPaymentSource = useMemo(
+    () =>
+      fetchedParameters?.find((p) => p.parameterName === "payment_account")
+        ?.parameterValue ?? "",
+    [fetchedParameters],
   );
 
   const isCreditCard = useMemo(
@@ -1304,6 +1325,38 @@ export default function TransactionsByAccount({
                     : "No Date"}
                 </Button>
               </Fade>
+              {currentAccount?.accountId &&
+                isCreditCardAccount(currentAccount.accountType) && (
+                  <Fade in={true} timeout={690}>
+                    <Box>
+                      <SmallBalanceMenu
+                        accountNameOwner={validAccountNameOwner}
+                        accountId={currentAccount.accountId}
+                        accountType={currentAccount.accountType}
+                        cleared={noNaN(fetchedTotals?.totalsCleared ?? 0)}
+                        outstanding={noNaN(
+                          fetchedTotals?.totalsOutstanding ?? 0,
+                        )}
+                        categories={
+                          isSuccessCategories
+                            ? fetchedCategories.map((c) => c.categoryName)
+                            : []
+                        }
+                        paymentSourceAccounts={paymentSourceAccounts}
+                        defaultPaymentSource={defaultPaymentSource}
+                        onInserted={(msg) => {
+                          handleSuccess(msg);
+                          setPaginationModel({ ...paginationModel, page: 0 });
+                          refetchTransactions();
+                          refetchTotals();
+                        }}
+                        onError={(msg) =>
+                          handleError(new Error(msg), "Small balance", false)
+                        }
+                      />
+                    </Box>
+                  </Fade>
+                )}
               <Fade in={true} timeout={700}>
                 <Button
                   variant="contained"

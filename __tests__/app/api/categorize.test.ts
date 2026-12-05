@@ -153,4 +153,71 @@ describe("/api/categorize", () => {
       expect(cc).not.toMatch(/public/);
     });
   });
+  describe("AI uncertain (imported) → rule-based match", () => {
+    const categories = ["restaurant", "imported", "groceries"];
+
+    function mockAI(answer: string) {
+      return jest
+        .spyOn(global, "fetch")
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ choices: [{ message: { content: answer } }] }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+    }
+
+    beforeEach(() => {
+      mockIsSessionValid.mockResolvedValue(true);
+      process.env.PERPLEXITY_API_KEY = "test-key";
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+      delete process.env.PERPLEXITY_API_KEY;
+    });
+
+    it("uses the rule-based category when the AI answers imported", async () => {
+      mockAI("imported");
+      const res = await POST(
+        makeRequest({
+          description: "BUFFALO WILD WNGS 1234",
+          amount: 20.61,
+          availableCategories: categories,
+        }) as any,
+      );
+      const body = await res.json();
+      expect(body.category).toBe("restaurant");
+      expect(body.metadata.source).toBe("rule-based");
+      expect(body.metadata.fallbackReason).toMatch(/AI was uncertain/);
+    });
+
+    it("keeps imported when the rules don't know the merchant either", async () => {
+      mockAI("imported");
+      const res = await POST(
+        makeRequest({
+          description: "ZZQX UNKNOWN MERCHANT",
+          amount: 3,
+          availableCategories: categories,
+        }) as any,
+      );
+      const body = await res.json();
+      expect(body.category).toBe("imported");
+      expect(body.metadata.source).toBe("ai");
+    });
+
+    it("does not override a confident AI answer with the rules", async () => {
+      mockAI("groceries");
+      const res = await POST(
+        makeRequest({
+          description: "BUFFALO WILD WNGS 1234",
+          amount: 20.61,
+          availableCategories: categories,
+        }) as any,
+      );
+      const body = await res.json();
+      expect(body.category).toBe("groceries");
+      expect(body.metadata.source).toBe("ai");
+    });
+  });
 });

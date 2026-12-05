@@ -182,6 +182,32 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
                 data.choices[0]?.message?.content || "",
               );
 
+              // "imported" is the AI's "not sure" answer. If the rule list
+              // knows this merchant (e.g. "BUFFALO WILD WNGS" → restaurant),
+              // its specific answer beats the AI's shrug.
+              if (aiCategory === "imported") {
+                const ruleCategory = getCategoryFromDescription(description);
+                if (ruleCategory !== "imported") {
+                  console.log(
+                    "[AI Categorization] AI uncertain, using rule-based match:",
+                    { description, category: ruleCategory },
+                  );
+                  return NextResponse.json(
+                    {
+                      category: ruleCategory,
+                      metadata: {
+                        source: "rule-based",
+                        timestamp: new Date(),
+                        fallbackReason:
+                          "AI was uncertain (imported) - using rule-based match",
+                      },
+                      success: true,
+                    } satisfies CategorizationResponse,
+                    { status: 200 },
+                  );
+                }
+              }
+
               if (validateCategory(aiCategory, availableCategories)) {
                 const result: CategorizationResponse = {
                   category: aiCategory,

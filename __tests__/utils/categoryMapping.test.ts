@@ -11,7 +11,9 @@ describe("getCategoryFromDescription", () => {
 
   it("should categorize walmart as shopping (general merchandise)", () => {
     expect(getCategoryFromDescription("walmart")).toBe("shopping");
-    expect(getCategoryFromDescription("Walmart - Coon Rapids")).toBe("shopping");
+    expect(getCategoryFromDescription("Walmart - Coon Rapids")).toBe(
+      "shopping",
+    );
   });
 
   it("should categorize gas station descriptions correctly", () => {
@@ -21,9 +23,40 @@ describe("getCategoryFromDescription", () => {
     expect(getCategoryFromDescription("FUEL")).toBe("fuel");
   });
 
+  it("should categorize Residence Inn as lodging", () => {
+    expect(getCategoryFromDescription("RESIDENCE INN PLANO")).toBe("lodging");
+    expect(getCategoryFromDescription("Residence Inn by Marriott")).toBe(
+      "lodging",
+    );
+  });
+
+  it("should categorize H-E-B as groceries", () => {
+    expect(getCategoryFromDescription("H-E-B 790")).toBe("groceries");
+    expect(getCategoryFromDescription("HEB #123 AUSTIN TX")).toBe("groceries");
+    expect(getCategoryFromDescription("HEB")).toBe("groceries");
+  });
+
+  it("should not treat words merely containing 'heb' as H-E-B", () => {
+    expect(getCategoryFromDescription("HEBREW BOOKSTORE")).not.toBe(
+      "groceries",
+    );
+    expect(getCategoryFromDescription("SHEBOYGAN TOOLS")).not.toBe("groceries");
+  });
+
+  it("should categorize Buffalo Wild Wings and its card abbreviation as restaurant", () => {
+    expect(getCategoryFromDescription("BUFFALO WILD WINGS 479")).toBe(
+      "restaurant",
+    );
+    expect(getCategoryFromDescription("BUFFALO WILD WNGS 3872")).toBe(
+      "restaurant",
+    );
+  });
+
   it("should categorize restaurant descriptions correctly", () => {
     expect(getCategoryFromDescription("McDonald's")).toBe("restaurant");
-    expect(getCategoryFromDescription("Pizza Hut Restaurant")).toBe("restaurant");
+    expect(getCategoryFromDescription("Pizza Hut Restaurant")).toBe(
+      "restaurant",
+    );
     expect(getCategoryFromDescription("PIZZA")).toBe("restaurant");
     expect(getCategoryFromDescription("mcdonalds")).toBe("restaurant");
   });
@@ -131,8 +164,12 @@ describe("getCategoryFromDescription", () => {
     });
 
     it("should categorize Subway restaurant correctly", () => {
-      expect(getCategoryFromDescription("Subway - Las Vegas")).toBe("restaurant");
-      expect(getCategoryFromDescription("Subway Restaurant")).toBe("restaurant");
+      expect(getCategoryFromDescription("Subway - Las Vegas")).toBe(
+        "restaurant",
+      );
+      expect(getCategoryFromDescription("Subway Restaurant")).toBe(
+        "restaurant",
+      );
     });
 
     it("should categorize taxi services correctly", () => {
@@ -173,7 +210,9 @@ describe("getCategoryFromDescription", () => {
         "groceries",
       );
       expect(getCategoryFromDescription("Coborns")).toBe("groceries");
-      expect(getCategoryFromDescription("Coborns Superstore")).toBe("groceries");
+      expect(getCategoryFromDescription("Coborns Superstore")).toBe(
+        "groceries",
+      );
       expect(getCategoryFromDescription("Hy-Vee")).toBe("groceries");
       expect(getCategoryFromDescription("Rainbow Foods")).toBe("groceries");
     });
@@ -224,14 +263,24 @@ describe("getCategoryFromDescription", () => {
       expect(getCategoryFromDescription("Culvers")).toBe("restaurant");
       expect(getCategoryFromDescription("Five Guys")).toBe("restaurant");
       expect(getCategoryFromDescription("Willy McCoys")).toBe("restaurant");
-      expect(getCategoryFromDescription("Truffles And Tortes")).toBe("restaurant");
+      expect(getCategoryFromDescription("Truffles And Tortes")).toBe(
+        "restaurant",
+      );
     });
 
     it("should categorize transportation correctly", () => {
-      expect(getCategoryFromDescription("Lyft Rideshare")).toBe("transportation");
-      expect(getCategoryFromDescription("Uber Rideshare")).toBe("transportation");
-      expect(getCategoryFromDescription("Navan Trip Fee")).toBe("transportation");
-      expect(getCategoryFromDescription("Delta Airlines")).toBe("transportation");
+      expect(getCategoryFromDescription("Lyft Rideshare")).toBe(
+        "transportation",
+      );
+      expect(getCategoryFromDescription("Uber Rideshare")).toBe(
+        "transportation",
+      );
+      expect(getCategoryFromDescription("Navan Trip Fee")).toBe(
+        "transportation",
+      );
+      expect(getCategoryFromDescription("Delta Airlines")).toBe(
+        "transportation",
+      );
       expect(getCategoryFromDescription("Enterprise Rent-A-Car")).toBe(
         "transportation",
       );
@@ -239,7 +288,9 @@ describe("getCategoryFromDescription", () => {
 
     it("should categorize transfers correctly", () => {
       expect(getCategoryFromDescription("Transfer Deposit")).toBe("transfer");
-      expect(getCategoryFromDescription("Transfer Withdrawal")).toBe("transfer");
+      expect(getCategoryFromDescription("Transfer Withdrawal")).toBe(
+        "transfer",
+      );
       expect(getCategoryFromDescription("Online Transfer")).toBe("transfer");
     });
 
@@ -249,7 +300,9 @@ describe("getCategoryFromDescription", () => {
         "lodging",
       );
       expect(getCategoryFromDescription("Holiday Inn Express")).toBe("lodging");
-      expect(getCategoryFromDescription("Courtyard By Marriott")).toBe("lodging");
+      expect(getCategoryFromDescription("Courtyard By Marriott")).toBe(
+        "lodging",
+      );
     });
 
     it("should categorize home improvement stores correctly", () => {
@@ -270,7 +323,9 @@ describe("getCategoryFromDescription", () => {
     });
 
     it("should categorize online/AI subscriptions as online", () => {
-      expect(getCategoryFromDescription("Claude.ai Subscription")).toBe("online");
+      expect(getCategoryFromDescription("Claude.ai Subscription")).toBe(
+        "online",
+      );
       expect(getCategoryFromDescription("OpenAI ChatGPT Subscription")).toBe(
         "online",
       );
@@ -279,7 +334,9 @@ describe("getCategoryFromDescription", () => {
 
     it("should categorize dollar tree and thrift stores as shopping", () => {
       expect(getCategoryFromDescription("Dollar Tree")).toBe("shopping");
-      expect(getCategoryFromDescription("Dollar Tree - Anoka")).toBe("shopping");
+      expect(getCategoryFromDescription("Dollar Tree - Anoka")).toBe(
+        "shopping",
+      );
       expect(getCategoryFromDescription("Goodwill")).toBe("shopping");
       expect(getCategoryFromDescription("Savers")).toBe("shopping");
       expect(getCategoryFromDescription("T.J. Maxx - Coon Rapids")).toBe(

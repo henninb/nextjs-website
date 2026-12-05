@@ -164,6 +164,7 @@ export function getCategoryFromDescription(description: string): string {
     desc.includes("doubletree") ||
     desc.includes("fairfield inn") ||
     desc.includes("comfort inn") ||
+    desc.includes("residence inn") ||
     desc.includes("la quinta") ||
     desc.includes("days inn") ||
     desc.includes("motel 6") ||
@@ -357,7 +358,8 @@ export function getCategoryFromDescription(description: string): string {
     desc.includes("aw sa wan") ||
     desc.includes("truffles and tortes") ||
     desc.includes("boulevard bar and grill") ||
-    desc.includes("buffalo wild wings") ||
+    // "buffalo wild w" also covers card abbreviations such as BoA's "BUFFALO WILD WNGS"
+    desc.includes("buffalo wild w") ||
     desc.includes("crave") ||
     desc.includes("vending")
   ) {
@@ -403,7 +405,10 @@ export function getCategoryFromDescription(description: string): string {
     desc.includes("super one") ||
     desc.includes("zups foods") ||
     desc.includes("cash wise") ||
-    desc.includes("grass roots cooperative")
+    desc.includes("grass roots cooperative") ||
+    // H-E-B (Texas grocer): "H-E-B 790", "HEB #123". Whole word only, so
+    // words that merely contain "heb" are not matched.
+    /(^|[^a-z])h-?e-?b([^a-z]|$)/.test(desc)
   ) {
     return "groceries";
   }

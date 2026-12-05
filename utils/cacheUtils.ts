@@ -235,6 +235,9 @@ export const QueryKeys = {
   // Family member keys
   familyMember: () => ["familyMember"] as const,
 
+  // Small-balance settings keys
+  smallBalance: () => ["smallBalance"] as const,
+
   // Validation amount keys
   validationAmount: (accountName: string) =>
     ["validationAmount", accountName] as const,
