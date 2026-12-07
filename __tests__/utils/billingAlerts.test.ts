@@ -1,0 +1,188 @@
+import Account from "../../model/Account";
+import {
+  computeCurrentDueDate,
+  computeNextStatementCloseDate,
+  daysBetween,
+  getBillingAlerts,
+} from "../../utils/billingAlerts";
+
+const ymd = (d: Date | null) =>
+  d
+    ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+    : null;
+
+const card = (overrides: Partial<Account>): Account =>
+  ({
+    accountNameOwner: "test-card_test",
+    accountType: "credit_card",
+    activeStatus: true,
+    moniker: "0000",
+    outstanding: 0,
+    future: 0,
+    cleared: 50,
+    ...overrides,
+  }) as Account;
+
+// Monday, Dec 7 2026, mid-afternoon
+const NOW = new Date(2026, 11, 7, 15, 30);
+
+describe("daysBetween", () => {
+  it("counts whole calendar days regardless of time of day", () => {
+    expect(daysBetween(NOW, new Date(2026, 11, 7))).toBe(0);
+    expect(daysBetween(NOW, new Date(2026, 11, 8, 1))).toBe(1);
+    expect(daysBetween(NOW, new Date(2026, 11, 14))).toBe(7);
+  });
+});
+
+describe("computeCurrentDueDate", () => {
+  it("keeps a due date of today as current", () => {
+    const account = card({
+      billingStatementCloseDay: 1,
+      billingDueDaySameMonth: 7,
+    });
+    expect(ymd(computeCurrentDueDate(account, NOW))).toBe("2026-12-07");
+  });
+
+  it("rolls to the next cycle once the due date has passed", () => {
+    const account = card({
+      billingStatementCloseDay: 10,
+      billingDueDayNextMonth: 5,
+    });
+    expect(ymd(computeCurrentDueDate(account, NOW))).toBe("2027-01-05");
+  });
+
+  it("returns null for non-credit-card accounts", () => {
+    const account = card({
+      accountType: "checking",
+      billingStatementCloseDay: 1,
+      billingDueDaySameMonth: 7,
+    });
+    expect(computeCurrentDueDate(account, NOW)).toBeNull();
+  });
+});
+
+describe("computeNextStatementCloseDate", () => {
+  it("uses this month's close date when it is today or later", () => {
+    expect(
+      ymd(
+        computeNextStatementCloseDate(
+          card({ billingStatementCloseDay: 10 }),
+          NOW,
+        ),
+      ),
+    ).toBe("2026-12-10");
+    expect(
+      ymd(
+        computeNextStatementCloseDate(
+          card({ billingStatementCloseDay: 7 }),
+          NOW,
+        ),
+      ),
+    ).toBe("2026-12-07");
+  });
+
+  it("moves to next month once this month's close has passed", () => {
+    expect(
+      ymd(
+        computeNextStatementCloseDate(
+          card({ billingStatementCloseDay: 5 }),
+          NOW,
+        ),
+      ),
+    ).toBe("2027-01-05");
+  });
+
+  it("clamps a close day past the end of a short month", () => {
+    expect(
+      ymd(
+        computeNextStatementCloseDate(
+          card({ billingStatementCloseDay: 31 }),
+          new Date(2026, 1, 26),
+        ),
+      ),
+    ).toBe("2026-02-28");
+  });
+
+  it("supports business-day close dates", () => {
+    // 5th business day of Dec 2026 is Monday Dec 7
+    expect(
+      ymd(
+        computeNextStatementCloseDate(
+          card({ billingStatementCloseBusinessDay: 5 }),
+          NOW,
+        ),
+      ),
+    ).toBe("2026-12-07");
+  });
+
+  it("returns null without a close day", () => {
+    expect(computeNextStatementCloseDate(card({}), NOW)).toBeNull();
+  });
+});
+
+describe("getBillingAlerts", () => {
+  it("flags a payment due within 7 days", () => {
+    // Closed Nov 20 + 21-day grace = due Dec 11 (4 days away)
+    const { dueSoon, closingSoon } = getBillingAlerts(
+      card({ billingStatementCloseDay: 20, billingGracePeriodDays: 21 }),
+      NOW,
+    );
+    expect(dueSoon?.daysAway).toBe(4);
+    expect(ymd(dueSoon!.date)).toBe("2026-12-11");
+    expect(closingSoon).toBeNull(); // next close Dec 20
+  });
+
+  it("flags a payment due today", () => {
+    const { dueSoon } = getBillingAlerts(
+      card({ billingStatementCloseDay: 1, billingDueDaySameMonth: 7 }),
+      NOW,
+    );
+    expect(dueSoon?.daysAway).toBe(0);
+  });
+
+  it("does not flag a due date more than 7 days away", () => {
+    // Close Nov 25 + 22-day grace = due Dec 17 (10 days away)
+    const { dueSoon } = getBillingAlerts(
+      card({ billingStatementCloseDay: 25, billingGracePeriodDays: 22 }),
+      NOW,
+    );
+    expect(dueSoon).toBeNull();
+  });
+
+  it("does not flag a due date when nothing cleared is owed", () => {
+    const account = card({
+      billingStatementCloseDay: 20,
+      billingGracePeriodDays: 21,
+    });
+    expect(
+      getBillingAlerts({ ...account, cleared: 0 }, NOW).dueSoon,
+    ).toBeNull();
+    expect(
+      getBillingAlerts({ ...account, cleared: -5 }, NOW).dueSoon,
+    ).toBeNull();
+  });
+
+  it("flags a statement closing within 3 days, regardless of balance", () => {
+    const { closingSoon } = getBillingAlerts(
+      card({ billingStatementCloseDay: 10, cleared: 0 }),
+      NOW,
+    );
+    expect(closingSoon?.daysAway).toBe(3);
+    expect(
+      getBillingAlerts(card({ billingStatementCloseDay: 11 }), NOW).closingSoon,
+    ).toBeNull();
+  });
+
+  it("returns no alerts for non-credit-card accounts", () => {
+    expect(
+      getBillingAlerts(
+        card({
+          accountType: "checking",
+          billingStatementCloseDay: 10,
+          billingGracePeriodDays: 21,
+        }),
+        NOW,
+      ),
+    ).toEqual({ dueSoon: null, closingSoon: null });
+  });
+});

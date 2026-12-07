@@ -1,0 +1,222 @@
+// Credit card due-date and statement-close calculations, plus the
+// "payment due soon" / "statement closing soon" alerts on the accounts page.
+
+import Account from "../model/Account";
+import { isCreditCardAccount } from "../model/AccountTypeUtils";
+import { nthBusinessDayOfMonth } from "./billingDates";
+
+/** Days before the due date (inclusive) that the "due soon" alert shows. */
+export const DUE_SOON_DAYS = 7;
+/** Days before the statement close (inclusive) that the "closing soon" alert shows. */
+export const CLOSING_SOON_DAYS = 3;
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+const startOfDay = (d: Date) =>
+  new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** Whole calendar days from `from` to `to` (0 when same day). */
+export function daysBetween(from: Date, to: Date): number {
+  return Math.round(
+    (startOfDay(to).getTime() - startOfDay(from).getTime()) / MS_PER_DAY,
+  );
+}
+
+function applyWeekendShift(d: Date, weekendShift?: string): Date {
+  if (!weekendShift) return d;
+  const shift = weekendShift.toLowerCase();
+  const dow = d.getDay();
+  if (dow === 6) {
+    if (shift === "back" || shift === "back_sat_only")
+      d.setDate(d.getDate() - 1);
+    else if (shift === "forward" || shift === "forward_sat_only")
+      d.setDate(d.getDate() + 2);
+  } else if (dow === 0) {
+    if (shift === "back" || shift === "back_sun_only")
+      d.setDate(d.getDate() - 2);
+    else if (shift === "forward" || shift === "forward_sun_only")
+      d.setDate(d.getDate() + 1);
+  }
+  return d;
+}
+
+/**
+ * Current payment due date for a credit card, or null when the account is not
+ * a credit card or lacks billing settings. A due date of today is still
+ * current; the next cycle's date is used only once the due date has passed.
+ */
+export function computeCurrentDueDate(
+  account: Account,
+  now: Date = new Date(),
+): Date | null {
+  if (!isCreditCardAccount(account.accountType)) return null;
+
+  const {
+    billingStatementCloseDay,
+    billingStatementCloseBusinessDay,
+    billingDueDaySameMonth,
+    billingDueDayNextMonth,
+    billingGracePeriodDays,
+    billingCycleWeekendShift,
+  } = account;
+
+  if (!billingStatementCloseDay && !billingStatementCloseBusinessDay)
+    return null;
+  if (
+    !billingDueDaySameMonth &&
+    !billingDueDayNextMonth &&
+    !billingGracePeriodDays
+  )
+    return null;
+
+  const today = startOfDay(now);
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const day = today.getDate();
+
+  let closeYear = year;
+  let closeMonth = month;
+  const thisMonthCloseDay = billingStatementCloseBusinessDay
+    ? nthBusinessDayOfMonth(
+        year,
+        month,
+        billingStatementCloseBusinessDay,
+      ).getDate()
+    : billingStatementCloseDay!;
+  if (day < thisMonthCloseDay) {
+    closeMonth = month - 1;
+    if (closeMonth < 0) {
+      closeMonth = 11;
+      closeYear = year - 1;
+    }
+  }
+
+  function buildDueDate(cYear: number, cMonth: number): Date {
+    if (billingGracePeriodDays) {
+      const closeDate = billingStatementCloseBusinessDay
+        ? nthBusinessDayOfMonth(cYear, cMonth, billingStatementCloseBusinessDay)
+        : applyWeekendShift(
+            new Date(cYear, cMonth, billingStatementCloseDay!),
+            billingCycleWeekendShift,
+          );
+      closeDate.setDate(closeDate.getDate() + billingGracePeriodDays);
+      return closeDate;
+    } else if (billingDueDaySameMonth) {
+      return new Date(cYear, cMonth, billingDueDaySameMonth);
+    } else {
+      let dMonth = cMonth + 1;
+      let dYear = cYear;
+      if (dMonth > 11) {
+        dMonth = 0;
+        dYear = cYear + 1;
+      }
+      return new Date(dYear, dMonth, billingDueDayNextMonth!);
+    }
+  }
+
+  let dueDate = buildDueDate(closeYear, closeMonth);
+  if (dueDate < today) {
+    let nextCloseMonth = closeMonth + 1;
+    let nextCloseYear = closeYear;
+    if (nextCloseMonth > 11) {
+      nextCloseMonth = 0;
+      nextCloseYear = closeYear + 1;
+    }
+    dueDate = buildDueDate(nextCloseYear, nextCloseMonth);
+  }
+
+  return dueDate;
+}
+
+function statementCloseDateInMonth(
+  account: Account,
+  year: number,
+  month: number,
+): Date {
+  if (account.billingStatementCloseBusinessDay) {
+    return nthBusinessDayOfMonth(
+      year,
+      month,
+      account.billingStatementCloseBusinessDay,
+    );
+  }
+  // A close day past the end of a short month falls on its last day.
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  const day = Math.min(account.billingStatementCloseDay!, lastDay);
+  return applyWeekendShift(
+    new Date(year, month, day),
+    account.billingCycleWeekendShift,
+  );
+}
+
+/**
+ * The next statement close date on or after today, or null when the account
+ * is not a credit card or has no close day configured.
+ */
+export function computeNextStatementCloseDate(
+  account: Account,
+  now: Date = new Date(),
+): Date | null {
+  if (!isCreditCardAccount(account.accountType)) return null;
+  if (
+    !account.billingStatementCloseDay &&
+    !account.billingStatementCloseBusinessDay
+  )
+    return null;
+
+  const today = startOfDay(now);
+  const thisMonth = statementCloseDateInMonth(
+    account,
+    today.getFullYear(),
+    today.getMonth(),
+  );
+  if (thisMonth >= today) return thisMonth;
+  return statementCloseDateInMonth(
+    account,
+    today.getFullYear(),
+    today.getMonth() + 1,
+  );
+}
+
+export interface BillingAlert {
+  date: Date;
+  /** Days from today; 0 means today. */
+  daysAway: number;
+}
+
+export interface BillingAlerts {
+  dueSoon: BillingAlert | null;
+  closingSoon: BillingAlert | null;
+}
+
+/**
+ * Alerts for a credit card: "due soon" within DUE_SOON_DAYS of the due date
+ * (only when a cleared balance is owed), and "closing soon" within
+ * CLOSING_SOON_DAYS of the statement close.
+ */
+export function getBillingAlerts(
+  account: Account,
+  now: Date = new Date(),
+): BillingAlerts {
+  let dueSoon: BillingAlert | null = null;
+  if ((account.cleared ?? 0) > 0) {
+    const dueDate = computeCurrentDueDate(account, now);
+    if (dueDate) {
+      const daysAway = daysBetween(now, dueDate);
+      if (daysAway >= 0 && daysAway <= DUE_SOON_DAYS) {
+        dueSoon = { date: dueDate, daysAway };
+      }
+    }
+  }
+
+  let closingSoon: BillingAlert | null = null;
+  const closeDate = computeNextStatementCloseDate(account, now);
+  if (closeDate) {
+    const daysAway = daysBetween(now, closeDate);
+    if (daysAway >= 0 && daysAway <= CLOSING_SOON_DAYS) {
+      closingSoon = { date: closeDate, daysAway };
+    }
+  }
+
+  return { dueSoon, closingSoon };
+}

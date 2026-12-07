@@ -21,6 +21,7 @@ import CancelIcon from "@mui/icons-material/Cancel";
 import { useRouter } from "next/navigation";
 import Account from "../model/Account";
 import { isAssetAccount } from "../model/AccountTypeUtils";
+import BillingAlertIcons from "./BillingAlertIcons";
 
 type AccountCardProps = {
   account: Account;
@@ -69,15 +70,25 @@ export default function AccountCard({
 
   const getAccountIcon = () => {
     const type = account.accountType;
-    if (["brokerage", "retirement_401k", "retirement_ira", "retirement_roth", "pension"].includes(type))
+    if (
+      [
+        "brokerage",
+        "retirement_401k",
+        "retirement_ira",
+        "retirement_roth",
+        "pension",
+      ].includes(type)
+    )
       return <TrendingUpIcon fontSize="small" />;
     if (["mortgage", "auto_loan", "student_loan"].includes(type))
       return <HomeIcon fontSize="small" />;
     if (["savings", "checking", "money_market", "certificate"].includes(type))
       return <AccountBalanceIcon fontSize="small" />;
-    return isAsset
-      ? <AccountBalanceWalletIcon fontSize="small" />
-      : <CreditCardIcon fontSize="small" />;
+    return isAsset ? (
+      <AccountBalanceWalletIcon fontSize="small" />
+    ) : (
+      <CreditCardIcon fontSize="small" />
+    );
   };
 
   const formatCurrency = (value: number) =>
@@ -176,20 +187,22 @@ export default function AccountCard({
           </IconButton>
         </Box>
 
-        {/* Account Name */}
-        <Typography
-          variant="h6"
-          sx={{
-            mb: 1,
-            fontWeight: 600,
-            color: theme.palette.text.primary,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {account.accountNameOwner}
-        </Typography>
+        {/* Account Name + billing alerts */}
+        <Box sx={{ display: "flex", alignItems: "center", mb: 1, minWidth: 0 }}>
+          <Typography
+            variant="h6"
+            sx={{
+              fontWeight: 600,
+              color: theme.palette.text.primary,
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {account.accountNameOwner}
+          </Typography>
+          <BillingAlertIcons account={account} />
+        </Box>
 
         {/* Moniker + Status */}
         <Box sx={{ display: "flex", gap: 1, mb: 3, alignItems: "center" }}>

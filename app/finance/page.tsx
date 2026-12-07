@@ -76,102 +76,8 @@ import AccountCardSkeleton from "../../components/AccountCardSkeleton";
 import { useAuth } from "../../components/AuthProvider";
 import { modalTitles, modalBodies } from "../../utils/modalMessages";
 import { z } from "zod";
-import { nthBusinessDayOfMonth } from "../../utils/billingDates";
-
-function computeCurrentDueDate(account: Account): Date | null {
-  if (!isCreditCardAccount(account.accountType)) return null;
-
-  const {
-    billingStatementCloseDay,
-    billingStatementCloseBusinessDay,
-    billingDueDaySameMonth,
-    billingDueDayNextMonth,
-    billingGracePeriodDays,
-    billingCycleWeekendShift,
-  } = account;
-
-  if (!billingStatementCloseDay && !billingStatementCloseBusinessDay)
-    return null;
-  if (
-    !billingDueDaySameMonth &&
-    !billingDueDayNextMonth &&
-    !billingGracePeriodDays
-  )
-    return null;
-
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = today.getMonth();
-  const day = today.getDate();
-
-  let closeYear = year;
-  let closeMonth = month;
-  const thisMonthCloseDay = billingStatementCloseBusinessDay
-    ? nthBusinessDayOfMonth(
-        year,
-        month,
-        billingStatementCloseBusinessDay,
-      ).getDate()
-    : billingStatementCloseDay!;
-  if (day < thisMonthCloseDay) {
-    closeMonth = month - 1;
-    if (closeMonth < 0) {
-      closeMonth = 11;
-      closeYear = year - 1;
-    }
-  }
-
-  function applyWeekendShift(d: Date): Date {
-    if (!billingCycleWeekendShift) return d;
-    const shift = billingCycleWeekendShift.toLowerCase();
-    const dow = d.getDay();
-    if (dow === 6) {
-      if (shift === "back" || shift === "back_sat_only")
-        d.setDate(d.getDate() - 1);
-      else if (shift === "forward" || shift === "forward_sat_only")
-        d.setDate(d.getDate() + 2);
-    } else if (dow === 0) {
-      if (shift === "back" || shift === "back_sun_only")
-        d.setDate(d.getDate() - 2);
-      else if (shift === "forward" || shift === "forward_sun_only")
-        d.setDate(d.getDate() + 1);
-    }
-    return d;
-  }
-
-  function buildDueDate(cYear: number, cMonth: number): Date {
-    if (billingGracePeriodDays) {
-      const closeDate = billingStatementCloseBusinessDay
-        ? nthBusinessDayOfMonth(cYear, cMonth, billingStatementCloseBusinessDay)
-        : applyWeekendShift(new Date(cYear, cMonth, billingStatementCloseDay!));
-      closeDate.setDate(closeDate.getDate() + billingGracePeriodDays);
-      return closeDate;
-    } else if (billingDueDaySameMonth) {
-      return new Date(cYear, cMonth, billingDueDaySameMonth);
-    } else {
-      let dMonth = cMonth + 1;
-      let dYear = cYear;
-      if (dMonth > 11) {
-        dMonth = 0;
-        dYear = cYear + 1;
-      }
-      return new Date(dYear, dMonth, billingDueDayNextMonth!);
-    }
-  }
-
-  let dueDate = buildDueDate(closeYear, closeMonth);
-  if (dueDate < today) {
-    let nextCloseMonth = closeMonth + 1;
-    let nextCloseYear = closeYear;
-    if (nextCloseMonth > 11) {
-      nextCloseMonth = 0;
-      nextCloseYear = closeYear + 1;
-    }
-    dueDate = buildDueDate(nextCloseYear, nextCloseMonth);
-  }
-
-  return dueDate;
-}
+import { computeCurrentDueDate } from "../../utils/billingAlerts";
+import BillingAlertIcons from "../../components/BillingAlertIcons";
 
 const AccountCacheSchema = z.object({
   accountNameOwner: z.string().regex(/^[a-zA-Z0-9_-]+$/),
@@ -689,16 +595,19 @@ export default function Accounts() {
     {
       field: "accountNameOwner",
       headerName: "Account",
-      width: 250,
+      width: 280,
       editable: true,
       renderCell: (params) => {
         return (
-          <Link
-            component={NextLink}
-            href={`/finance/transactions/${params.row.accountNameOwner}`}
-          >
-            {params.value}
-          </Link>
+          <>
+            <Link
+              component={NextLink}
+              href={`/finance/transactions/${params.row.accountNameOwner}`}
+            >
+              {params.value}
+            </Link>
+            <BillingAlertIcons account={params.row as Account} />
+          </>
         );
       },
     },
