@@ -85,7 +85,12 @@ jest.mock("../../../hooks/useValidationAmountInsert", () => ({
   default: () => ({ mutateAsync: insertValidationAmountMock }),
 }));
 
+jest.mock("../../../hooks/useSmallBalance", () => ({
+  useSmallBalanceFetch: jest.fn(() => ({ data: [] })),
+}));
+
 import AccountsPage from "../../../app/finance/page";
+import { useSmallBalanceFetch as useSmallBalanceFetchMock } from "../../../hooks/useSmallBalance";
 import useAccountFetchMock from "../../../hooks/useAccountFetch";
 import useTotalsFetchMock from "../../../hooks/useTotalsFetch";
 import { useAuth as useAuthMock } from "../../../components/AuthProvider";
@@ -1088,6 +1093,118 @@ describe("pages/finance/index (Accounts)", () => {
       expect(
         screen.queryByText("chase-checking_brian"),
       ).not.toBeInTheDocument();
+    });
+
+    describe("small-balance split", () => {
+      const mockUseSmallBalanceFetch =
+        useSmallBalanceFetchMock as unknown as jest.Mock;
+
+      beforeEach(() => {
+        const accounts = mockUseAccountFetch().data;
+        mockUseAccountFetch.mockReturnValue({
+          data: [
+            ...accounts,
+            {
+              // Balance 0.80 <= small balance 1.00 -> small-balance section
+              accountId: 5,
+              accountNameOwner: "card-at-small_test",
+              accountType: "credit_card",
+              activeStatus: true,
+              moniker: "SMALL",
+              outstanding: 0.3,
+              future: 0,
+              cleared: 0.5,
+            },
+            {
+              // Balance 12.00 > small balance 1.00 -> stays in main section
+              accountId: 6,
+              accountNameOwner: "card-above-small_test",
+              accountType: "credit_card",
+              activeStatus: true,
+              moniker: "ABOVE",
+              outstanding: 0,
+              future: 0,
+              cleared: 12,
+            },
+            {
+              // Balance 0.50, but its small-balance row is disabled
+              accountId: 7,
+              accountNameOwner: "card-disabled-small_test",
+              accountType: "credit_card",
+              activeStatus: true,
+              moniker: "DISABLED",
+              outstanding: 0,
+              future: 0,
+              cleared: 0.5,
+            },
+          ],
+          isSuccess: true,
+          isFetching: false,
+          error: null,
+          refetch: jest.fn(),
+        });
+        const row = (accountId: number, activeStatus: boolean) => ({
+          smallBalanceId: accountId,
+          accountId,
+          amount: 1,
+          dayOfMonth: null,
+          chargeDescription: null,
+          chargeCategory: null,
+          activeStatus,
+        });
+        mockUseSmallBalanceFetch.mockReturnValue({
+          data: [row(5, true), row(6, true), row(7, false)],
+        });
+      });
+
+      afterEach(() => {
+        mockUseSmallBalanceFetch.mockReturnValue({ data: [] });
+      });
+
+      it.each(["grid", "table"])(
+        "moves accounts at or below their small balance to a separate section (%s view)",
+        (view) => {
+          render(<AccountsPage />, { wrapper: createWrapper() });
+
+          if (view === "grid") {
+            fireEvent.click(screen.getByLabelText(/grid view/i));
+          }
+          fireEvent.click(screen.getByText("Payment Required"));
+
+          const section = screen.getByTestId("small-balance-section");
+          expect(
+            within(section).getByText("At Small Balance (1)"),
+          ).toBeInTheDocument();
+          expect(
+            within(section).getByText("card-at-small_test"),
+          ).toBeInTheDocument();
+          expect(
+            within(section).queryByText("card-above-small_test"),
+          ).not.toBeInTheDocument();
+          expect(
+            within(section).queryByText("card-disabled-small_test"),
+          ).not.toBeInTheDocument();
+          expect(screen.getByText("card-above-small_test")).toBeInTheDocument();
+          expect(
+            screen.getByText("card-disabled-small_test"),
+          ).toBeInTheDocument();
+          expect(
+            screen.getByTestId("payment-required-section-title"),
+          ).toHaveTextContent("Payment Required (4)");
+        },
+      );
+
+      it("does not split when the Payment Required preset is not applied", () => {
+        render(<AccountsPage />, { wrapper: createWrapper() });
+
+        fireEvent.click(screen.getByLabelText(/grid view/i));
+        fireEvent.click(screen.getByText("Liability"));
+
+        expect(
+          screen.queryByTestId("small-balance-section"),
+        ).not.toBeInTheDocument();
+        expect(screen.getByText("card-at-small_test")).toBeInTheDocument();
+      });
     });
 
     it("does not apply the utility bypass to a manual Liability filter", () => {

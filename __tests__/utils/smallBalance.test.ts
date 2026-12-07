@@ -1,5 +1,6 @@
 import {
   dateForDayOfMonth,
+  isAtOrBelowSmallBalance,
   parseDayOfMonth,
   parsePositiveAmount,
   payDownAmount,
@@ -23,6 +24,19 @@ describe("payDownAmount", () => {
 
   it("avoids floating-point drift", () => {
     expect(payDownAmount(0.1 + 0.2, 1, 0.3)).toBe(1);
+  });
+});
+
+describe("isAtOrBelowSmallBalance", () => {
+  it("is true at or below the small-balance amount", () => {
+    expect(isAtOrBelowSmallBalance(1, 0, 1)).toBe(true);
+    expect(isAtOrBelowSmallBalance(0.4, 0.35, 1)).toBe(true);
+    expect(isAtOrBelowSmallBalance(0, 0, 1)).toBe(true);
+  });
+
+  it("is false above the small-balance amount", () => {
+    expect(isAtOrBelowSmallBalance(1.01, 0, 1)).toBe(false);
+    expect(isAtOrBelowSmallBalance(0.5, 0.75, 1)).toBe(false);
   });
 });
 

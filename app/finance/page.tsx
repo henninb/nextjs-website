@@ -36,6 +36,8 @@ import useAccountInsert from "../../hooks/useAccountInsert";
 import useAccountDelete from "../../hooks/useAccountDelete";
 import useAccountDeactivate from "../../hooks/useAccountDeactivate";
 import useTotalsFetch from "../../hooks/useTotalsFetch";
+import { useSmallBalanceFetch } from "../../hooks/useSmallBalance";
+import { isAtOrBelowSmallBalance } from "../../utils/smallBalance";
 import Account, { TaxBucket } from "../../model/Account";
 import { AccountType } from "../../model/AccountType";
 import {
@@ -234,6 +236,11 @@ export default function Accounts() {
     pageSize: 50,
     page: 0,
   });
+  const [smallBalancePaginationModel, setSmallBalancePaginationModel] =
+    useState({
+      pageSize: 25,
+      page: 0,
+    });
 
   // Search and filter state
   const [searchTerm, setSearchTerm] = useState("");
@@ -458,6 +465,43 @@ export default function Accounts() {
       );
     });
   }, [fetchedAccounts, searchTerm, activeFilters]);
+
+  const { data: smallBalances } = useSmallBalanceFetch();
+
+  // Under the Payment Required preset, accounts whose balance (cleared +
+  // outstanding) is at or below their active t_small_balance amount move to a
+  // separate "At Small Balance" section; everything else stays in the main one.
+  const { paymentRequiredAccounts, smallBalanceAccounts } = useMemo(() => {
+    const visible = filteredAccounts.filter((row) => row != null);
+    if (!isPaymentRequiredPreset || !smallBalances?.length) {
+      return { paymentRequiredAccounts: visible, smallBalanceAccounts: [] };
+    }
+    const amountByAccountId = new Map<number, number>();
+    for (const row of smallBalances) {
+      if (row.activeStatus) amountByAccountId.set(row.accountId, row.amount);
+    }
+    const main: Account[] = [];
+    const small: Account[] = [];
+    for (const account of visible) {
+      const amount =
+        account.accountId != null
+          ? amountByAccountId.get(account.accountId)
+          : undefined;
+      if (
+        amount != null &&
+        isAtOrBelowSmallBalance(
+          account.cleared ?? 0,
+          account.outstanding ?? 0,
+          amount,
+        )
+      ) {
+        small.push(account);
+      } else {
+        main.push(account);
+      }
+    }
+    return { paymentRequiredAccounts: main, smallBalanceAccounts: small };
+  }, [filteredAccounts, isPaymentRequiredPreset, smallBalances]);
 
   const handleClearFilters = () => {
     setSearchTerm("");
@@ -850,6 +894,85 @@ export default function Accounts() {
   ];
 
   // Handle error states first
+  const renderAccountSection = (
+    rows: Account[],
+    pagination: { pageSize: number; page: number },
+    onPaginationChange: (model: { pageSize: number; page: number }) => void,
+  ) =>
+    viewMode === "table" ? (
+      <DataGridBase
+        rows={rows}
+        columns={columns}
+        getRowId={(row: Account) => row.accountId ?? row.accountNameOwner}
+        paginationModel={pagination}
+        onPaginationModelChange={onPaginationChange}
+        pageSizeOptions={[25, 50, 100]}
+        checkboxSelection={false}
+        rowSelection={false}
+        isCellEditable={(params) =>
+          params.field !== "creditLimit" ||
+          supportsCreditLimit(params.row.accountType)
+        }
+        processRowUpdate={async (
+          newRow: Account,
+          oldRow: Account,
+        ): Promise<Account> => {
+          if (JSON.stringify(newRow) === JSON.stringify(oldRow)) {
+            return oldRow;
+          }
+          try {
+            await updateAccount({
+              newRow: newRow,
+              oldRow: oldRow,
+            });
+            setMessage("Account updated successfully.");
+            setShowSnackbar(true);
+            return { ...newRow };
+          } catch (error: unknown) {
+            handleError(error, "Update Account", false);
+            return oldRow;
+          }
+        }}
+      />
+    ) : (
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "1fr",
+            sm: "repeat(2, 1fr)",
+            md: "repeat(3, 1fr)",
+          },
+          gap: 3,
+          width: "100%",
+          maxWidth: "1400px",
+        }}
+      >
+        {rows.map((account, index) => (
+          <Grow
+            key={account.accountId ?? account.accountNameOwner}
+            in={true}
+            timeout={600 + index * 100}
+            style={{ transformOrigin: "0 0 0" }}
+          >
+            <Box>
+              <AccountCard
+                account={account}
+                onEdit={(account) => {
+                  setAccountData(account);
+                  setShowModelAdd(true);
+                }}
+                onDelete={(account) => {
+                  setSelectedAccount(account);
+                  setShowModelDelete(true);
+                }}
+              />
+            </Box>
+          </Grow>
+        ))}
+      </Box>
+    );
+
   if (errorAccounts || errorTotals) {
     return (
       <>
@@ -1069,81 +1192,43 @@ export default function Accounts() {
                 }}
               >
                 {filteredAccounts && filteredAccounts.length > 0 ? (
-                  viewMode === "table" ? (
-                    <DataGridBase
-                      rows={filteredAccounts.filter((row) => row != null) || []}
-                      columns={columns}
-                      getRowId={(row: Account) =>
-                        row.accountId ?? row.accountNameOwner
-                      }
-                      paginationModel={paginationModel}
-                      onPaginationModelChange={setPaginationModel}
-                      pageSizeOptions={[25, 50, 100]}
-                      checkboxSelection={false}
-                      rowSelection={false}
-                      isCellEditable={(params) =>
-                        params.field !== "creditLimit" ||
-                        supportsCreditLimit(params.row.accountType)
-                      }
-                      processRowUpdate={async (
-                        newRow: Account,
-                        oldRow: Account,
-                      ): Promise<Account> => {
-                        if (JSON.stringify(newRow) === JSON.stringify(oldRow)) {
-                          return oldRow;
-                        }
-                        try {
-                          await updateAccount({
-                            newRow: newRow,
-                            oldRow: oldRow,
-                          });
-                          setMessage("Account updated successfully.");
-                          setShowSnackbar(true);
-                          return { ...newRow };
-                        } catch (error: unknown) {
-                          handleError(error, "Update Account", false);
-                          return oldRow;
-                        }
-                      }}
-                    />
-                  ) : (
-                    <Box
-                      sx={{
-                        display: "grid",
-                        gridTemplateColumns: {
-                          xs: "1fr",
-                          sm: "repeat(2, 1fr)",
-                          md: "repeat(3, 1fr)",
-                        },
-                        gap: 3,
-                        width: "100%",
-                        maxWidth: "1400px",
-                      }}
-                    >
-                      {filteredAccounts.map((account, index) => (
-                        <Grow
-                          key={account.accountId ?? account.accountNameOwner}
-                          in={true}
-                          timeout={600 + index * 100}
-                          style={{ transformOrigin: "0 0 0" }}
+                  <>
+                    {smallBalanceAccounts.length > 0 && (
+                      <Typography
+                        variant="h6"
+                        sx={{ mb: 1, fontWeight: 600 }}
+                        data-testid="payment-required-section-title"
+                      >
+                        Payment Required ({paymentRequiredAccounts.length})
+                      </Typography>
+                    )}
+                    {paymentRequiredAccounts.length > 0 ? (
+                      renderAccountSection(
+                        paymentRequiredAccounts,
+                        paginationModel,
+                        setPaginationModel,
+                      )
+                    ) : (
+                      <Typography variant="body2" color="text.secondary">
+                        No accounts above their small balance.
+                      </Typography>
+                    )}
+                    {smallBalanceAccounts.length > 0 && (
+                      <Box sx={{ mt: 4 }} data-testid="small-balance-section">
+                        <Typography
+                          variant="h6"
+                          sx={{ mb: 1, fontWeight: 600 }}
                         >
-                          <Box>
-                            <AccountCard
-                              account={account}
-                              onEdit={(account) => {
-                                setAccountData(account);
-                                setShowModelAdd(true);
-                              }}
-                              onDelete={(account) => {
-                                setSelectedAccount(account);
-                                setShowModelDelete(true);
-                              }}
-                            />
-                          </Box>
-                        </Grow>
-                      ))}
-                    </Box>
-                  )
+                          At Small Balance ({smallBalanceAccounts.length})
+                        </Typography>
+                        {renderAccountSection(
+                          smallBalanceAccounts,
+                          smallBalancePaginationModel,
+                          setSmallBalancePaginationModel,
+                        )}
+                      </Box>
+                    )}
+                  </>
                 ) : (
                   <EmptyState
                     title={

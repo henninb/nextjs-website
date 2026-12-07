@@ -22,6 +22,18 @@ export function payDownAmount(
   return cents > 0 ? cents / 100 : 0;
 }
 
+/**
+ * True when a card's balance (cleared + outstanding) is at or below its
+ * small-balance amount, i.e. no pay-down is needed.
+ */
+export function isAtOrBelowSmallBalance(
+  cleared: number,
+  outstanding: number,
+  smallBalance: number,
+): boolean {
+  return payDownAmount(cleared, outstanding, smallBalance) === 0;
+}
+
 /** Parse a money input; null unless it is a positive amount with at most 2 decimals. */
 export function parsePositiveAmount(value: string): number | null {
   const trimmed = value.trim();
