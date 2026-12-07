@@ -28,14 +28,16 @@ describe("payDownAmount", () => {
 });
 
 describe("isAtOrBelowSmallBalance", () => {
-  it("is true when the cleared balance is at or below the small amount", () => {
-    expect(isAtOrBelowSmallBalance(1, 1)).toBe(true);
-    expect(isAtOrBelowSmallBalance(0.4, 1)).toBe(true);
-    expect(isAtOrBelowSmallBalance(0, 1)).toBe(true);
+  it("is true when cleared + outstanding is at or below the small amount", () => {
+    expect(isAtOrBelowSmallBalance(1, 0, 1)).toBe(true);
+    expect(isAtOrBelowSmallBalance(0.4, 0.35, 1)).toBe(true);
+    // A pending payment brings a large cleared balance down to the small amount
+    expect(isAtOrBelowSmallBalance(239.61, -238.61, 1)).toBe(true);
   });
 
-  it("is false when the cleared balance is above the small amount", () => {
-    expect(isAtOrBelowSmallBalance(1.01, 1)).toBe(false);
+  it("is false when cleared + outstanding is above the small amount", () => {
+    expect(isAtOrBelowSmallBalance(1.01, 0, 1)).toBe(false);
+    expect(isAtOrBelowSmallBalance(0.5, 3, 1)).toBe(false);
   });
 });
 

@@ -23,14 +23,15 @@ export function payDownAmount(
 }
 
 /**
- * True when a card's cleared balance is at or below its small-balance
- * amount. Outstanding (pending) and future rows are not counted.
+ * True when a card's balance (cleared + outstanding) is at or below its
+ * small-balance amount, i.e. no pay-down is needed. Future rows are not counted.
  */
 export function isAtOrBelowSmallBalance(
   cleared: number,
+  outstanding: number,
   smallBalance: number,
 ): boolean {
-  return payDownAmount(cleared, 0, smallBalance) === 0;
+  return payDownAmount(cleared, outstanding, smallBalance) === 0;
 }
 
 /** Parse a money input; null unless it is a positive amount with at most 2 decimals. */
