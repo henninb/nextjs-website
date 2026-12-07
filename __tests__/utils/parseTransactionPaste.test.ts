@@ -2583,6 +2583,91 @@ $116.90`;
     });
   });
 
+  describe("Format P — Capital One posted transactions (Discover)", () => {
+    const POSTED_HEADER = [
+      "Posted Transactions Since Your Last Statement",
+      "",
+      "Print",
+      "Date",
+      "Description",
+      "Category",
+      "Card",
+      "Amount",
+      "Details",
+    ].join("\n");
+
+    function postedBlock(
+      month: string,
+      day: string,
+      desc: string,
+      amount: string,
+      rewards: string | null = "5% cash back",
+    ): string {
+      return [
+        month,
+        day,
+        "",
+        desc,
+        "Utilities",
+        ...(rewards ? [rewards] : []),
+        "Jane D. ...0002",
+        amount,
+      ].join("\n");
+    }
+
+    it("should parse a posted row with a rewards line", () => {
+      const raw = [
+        POSTED_HEADER,
+        postedBlock("Nov", "09", "SAMPLE HAULING", "$1.00"),
+      ].join("\n");
+      const rows = parseTransactionPaste(raw, "credit_card");
+
+      expect(rows).toHaveLength(1);
+      const [row] = rows;
+      expect(row.description).toBe("SAMPLE HAULING");
+      expect(row.amount).toBe(1);
+      expect(row.cardholder).toBe("Jane");
+      expect(row.date!.getMonth()).toBe(10);
+      expect(row.date!.getDate()).toBe(9);
+      expect(row.parseErrors).toEqual([]);
+    });
+
+    it("should parse several posted rows, with and without a rewards line", () => {
+      const raw = [
+        POSTED_HEADER,
+        postedBlock("Nov", "09", "SAMPLE HAULING", "$1.00"),
+        postedBlock("Nov", "12", "SAMPLE MARKET", "$23.45", null),
+        postedBlock("Nov", "15", "SAMPLE REFUND", "-$5.00"),
+      ].join("\n");
+      const rows = parseTransactionPaste(raw, "credit_card");
+
+      expect(rows.map((r) => r.description)).toEqual([
+        "SAMPLE HAULING",
+        "SAMPLE MARKET",
+        "SAMPLE REFUND",
+      ]);
+      expect(rows.map((r) => r.amount)).toEqual([1, 23.45, -5]);
+      expect(rows.map((r) => r.date!.getDate())).toEqual([9, 12, 15]);
+    });
+
+    it("should parse pending and posted rows in one paste", () => {
+      const raw = [
+        blockP("Menards", "Merchandise", "$0.32"),
+        postedBlock("Nov", "09", "SAMPLE HAULING", "$1.00"),
+      ].join("\n");
+      const rows = parseTransactionPaste(raw, "credit_card");
+
+      expect(rows.map((r) => r.description)).toEqual([
+        "Menards",
+        "SAMPLE HAULING",
+      ]);
+      expect(rows[0].parseErrors).toEqual([
+        "Transaction is pending — confirm the posting date",
+      ]);
+      expect(rows[1].parseErrors).toEqual([]);
+    });
+  });
+
   describe("mixed formats in one paste", () => {
     it("should parse Format A and Format C in the same paste", () => {
       const raw = [

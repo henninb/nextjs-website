@@ -189,7 +189,8 @@ export interface ParsedTransactionRow {
 //   -$48.00                    ← signed amount ("+$" = deposit, "-$" = withdrawal)
 //   $58.78                     ← running balance — ignored
 //
-// Format P — Menards BIG Card pending-transactions table (column headers
+// Format P — Capital One card-site transactions table: Menards BIG Card, and
+// Discover cards since moving to Capital One (column headers
 // "Date / Description / Category / Card / Amount / Details" are ignored):
 //   Pending                    ← date column — no posting date exists yet, so
 //                                 the date defaults to today, flagged for review
@@ -198,8 +199,19 @@ export interface ParsedTransactionRow {
 //   Merchandise                ← category column — ignored (AI will categorize)
 //   Brian H. ...0002           ← cardholder + masked card — anchor line; first name captured
 //   $0.32                      ← transaction amount
-//   A bare "Pending" line is only a header when the card line and amount follow,
-//   so the optional "Pending" status line inside Format C / N blocks is unaffected.
+//   Posted rows ("Posted Transactions Since Your Last Statement") put the
+//   month and day on separate lines in the date column, and may carry a
+//   rewards line between the category and the card line:
+//   Nov                        ← month
+//   09                         ← day of month
+//                              ← blank
+//   CURBSIDE WASTE             ← description
+//   Utilities                  ← category — ignored
+//   5% cash back               ← optional rewards line — ignored
+//   Jane D. ...0002            ← cardholder + masked card
+//   $1.00                      ← transaction amount (unsigned, unlike Format O)
+//   A "Pending" or "Mon"/"DD" line is only a header when the card line and
+//   amount follow, so Format C / N status lines and Format O headers are unaffected.
 //
 // Rules shared by all formats:
 //   • Reference / suffix lines starting with '#' are ignored.
@@ -299,24 +311,53 @@ function isFormatOHeader(lines: string[], idx: number): boolean {
   return false;
 }
 
+/** Recognized Format P block: its date line count and the lines that follow. */
+interface FormatPBlock {
+  /** "Pending" = 1 line; "Nov" + "09" = 2 lines. */
+  headerLines: number;
+  /** null for a pending row (no posting date yet). */
+  monthDay: string | null;
+  /** Description, optional category / rewards lines, card line, then amount. */
+  body: string[];
+}
+
 /**
- * Format P's header is a bare "Pending", which Formats C and N also use as an
- * optional status line inside their blocks. It only counts as a header when
- * the next non-blank lines are: description, optional category, a masked card
- * line ("Brian H. ...0002"), then the amount.
+ * Format P's header is a bare "Pending" (pending rows) or a bare month with
+ * the day on the next line (posted rows). "Pending" is also an optional status
+ * line inside Formats C and N, and "Nov" / "09" is also Format O's header, so
+ * it only counts when the next non-blank lines are: description, up to two
+ * extra lines (category, rewards), a masked card line ("Brian H. ...0002"),
+ * then an amount.
  */
-function formatPLines(lines: string[], idx: number): string[] | null {
-  if (!FORMAT_P.test(lines[idx])) return null;
+function formatPBlock(lines: string[], idx: number): FormatPBlock | null {
+  let headerLines: number;
+  let monthDay: string | null;
+  if (FORMAT_P.test(lines[idx])) {
+    headerLines = 1;
+    monthDay = null;
+  } else if (
+    FORMAT_O.test(lines[idx]) &&
+    FORMAT_O_DAY.test(lines[idx + 1] ?? "")
+  ) {
+    headerLines = 2;
+    monthDay = `${lines[idx]} ${lines[idx + 1]}`;
+  } else {
+    return null;
+  }
   const following: string[] = [];
-  for (let k = idx + 1; k < lines.length && following.length < 4; k++) {
+  for (
+    let k = idx + headerLines;
+    k < lines.length && following.length < 5;
+    k++
+  ) {
     if (lines[k]) following.push(lines[k]);
   }
-  for (const cardIdx of [1, 2]) {
+  for (const cardIdx of [1, 2, 3]) {
     if (
       FORMAT_P_CARD.test(following[cardIdx] ?? "") &&
       FORMAT_P_AMOUNT.test(following[cardIdx + 1] ?? "")
     ) {
-      return following.slice(0, cardIdx + 2);
+      return { headerLines, monthDay, body: following.slice(0, cardIdx + 2) };
     }
   }
   return null;
@@ -339,7 +380,7 @@ function isTransactionHeader(lines: string[], idx: number): boolean {
     FORMAT_L.test(line) ||
     FORMAT_M.test(line) ||
     isFormatOHeader(lines, idx) ||
-    formatPLines(lines, idx) !== null
+    formatPBlock(lines, idx) !== null
   );
 }
 
@@ -1290,9 +1331,9 @@ export function parseTransactionPaste(
         categoryHint: categoryHintO,
       });
 
-      // ── Format P — Menards BIG Card pending ─────────────────────────────────
-    } else if (formatPLines(lines, i) !== null) {
-      const blockP = formatPLines(lines, i)!;
+      // ── Format P — Capital One card site (Menards BIG Card, Discover) ────────
+    } else if (formatPBlock(lines, i) !== null) {
+      const { headerLines, monthDay, body: blockP } = formatPBlock(lines, i)!;
       const descriptionP = blockP[0];
       const cardLine = blockP[blockP.length - 2];
       const amountP = parseFirstAmount(
@@ -1304,19 +1345,25 @@ export function parseTransactionPaste(
 
       // Skip past the amount line this block consumed.
       let consumed = 0;
-      i++;
+      i += headerLines;
       while (i < lines.length && consumed < blockP.length) {
         if (lines[i]) consumed++;
         i++;
       }
 
-      // No posting date exists yet — default to today and flag for review.
-      errors.push("Transaction is pending — confirm the posting date");
+      let dateP: Date | null;
+      if (monthDay) {
+        dateP = parseMonthDay(monthDay, errors);
+      } else {
+        // No posting date exists yet — default to today and flag for review.
+        dateP = todayDate();
+        errors.push("Transaction is pending — confirm the posting date");
+      }
       if (amountP === null) errors.push("No amount found");
 
       rows.push({
         id: crypto.randomUUID(),
-        date: todayDate(),
+        date: dateP,
         description: descriptionP,
         notes: "",
         cardholder: cardholderP,
