@@ -1105,18 +1105,19 @@ describe("pages/finance/index (Accounts)", () => {
           data: [
             ...accounts,
             {
-              // Balance 0.80 <= small balance 1.00 -> small-balance section
+              // Cleared 0.50 <= small balance 1.00 -> small-balance section;
+              // outstanding is not counted, even though it pushes the total over
               accountId: 5,
               accountNameOwner: "card-at-small_test",
               accountType: "credit_card",
               activeStatus: true,
               moniker: "SMALL",
-              outstanding: 0.3,
+              outstanding: 3,
               future: 0,
               cleared: 0.5,
             },
             {
-              // Balance 12.00 > small balance 1.00 -> stays in main section
+              // Cleared 12.00 > small balance 1.00 -> stays in main section
               accountId: 6,
               accountNameOwner: "card-above-small_test",
               accountType: "credit_card",
@@ -1127,7 +1128,7 @@ describe("pages/finance/index (Accounts)", () => {
               cleared: 12,
             },
             {
-              // Balance 0.50, but its small-balance row is disabled
+              // Cleared 0.50, but its small-balance row is disabled
               accountId: 7,
               accountNameOwner: "card-disabled-small_test",
               accountType: "credit_card",

@@ -28,15 +28,14 @@ describe("payDownAmount", () => {
 });
 
 describe("isAtOrBelowSmallBalance", () => {
-  it("is true at or below the small-balance amount", () => {
-    expect(isAtOrBelowSmallBalance(1, 0, 1)).toBe(true);
-    expect(isAtOrBelowSmallBalance(0.4, 0.35, 1)).toBe(true);
-    expect(isAtOrBelowSmallBalance(0, 0, 1)).toBe(true);
+  it("is true when the cleared balance is at or below the small amount", () => {
+    expect(isAtOrBelowSmallBalance(1, 1)).toBe(true);
+    expect(isAtOrBelowSmallBalance(0.4, 1)).toBe(true);
+    expect(isAtOrBelowSmallBalance(0, 1)).toBe(true);
   });
 
-  it("is false above the small-balance amount", () => {
-    expect(isAtOrBelowSmallBalance(1.01, 0, 1)).toBe(false);
-    expect(isAtOrBelowSmallBalance(0.5, 0.75, 1)).toBe(false);
+  it("is false when the cleared balance is above the small amount", () => {
+    expect(isAtOrBelowSmallBalance(1.01, 1)).toBe(false);
   });
 });
 

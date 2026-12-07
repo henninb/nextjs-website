@@ -468,8 +468,8 @@ export default function Accounts() {
 
   const { data: smallBalances } = useSmallBalanceFetch();
 
-  // Under the Payment Required preset, accounts whose balance (cleared +
-  // outstanding) is at or below their active t_small_balance amount move to a
+  // Under the Payment Required preset, accounts whose cleared balance
+  // (outstanding not counted) is at or below their active t_small_balance amount move to a
   // separate "At Small Balance" section; everything else stays in the main one.
   const { paymentRequiredAccounts, smallBalanceAccounts } = useMemo(() => {
     const visible = filteredAccounts.filter((row) => row != null);
@@ -489,11 +489,7 @@ export default function Accounts() {
           : undefined;
       if (
         amount != null &&
-        isAtOrBelowSmallBalance(
-          account.cleared ?? 0,
-          account.outstanding ?? 0,
-          amount,
-        )
+        isAtOrBelowSmallBalance(account.cleared ?? 0, amount)
       ) {
         small.push(account);
       } else {
