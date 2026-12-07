@@ -2650,6 +2650,49 @@ $116.90`;
       expect(rows.map((r) => r.date!.getDate())).toEqual([9, 12, 15]);
     });
 
+    it("should ignore icon placeholder glyphs (U+FFFC) copied from the statement view", () => {
+      const O = "\uFFFC";
+      const raw = [
+        "Statement Ending Dec 3, 2026",
+        O,
+        "Download Transactions",
+        O,
+        "Print",
+        `${O}DATE`,
+        `${O}DESCRIPTION`,
+        `${O}CATEGORY`,
+        `${O}CARD`,
+        `${O}AMOUNT`,
+        "DETAILS",
+        "Dec",
+        "03",
+        O,
+        "CHARGE ADJUSTMENT",
+        "Other",
+        "Jane D. ...0002",
+        "-$1.00",
+        "Nov",
+        "23",
+        ` ${O} `,
+        "SAMPLE GAS STATION",
+        "Gas/Automotive",
+        "Jane D. ...0002",
+        "$1.00",
+      ].join("\n");
+      const rows = parseTransactionPaste(raw, "credit_card");
+
+      expect(rows.map((r) => r.description)).toEqual([
+        "CHARGE ADJUSTMENT",
+        "SAMPLE GAS STATION",
+      ]);
+      expect(rows.map((r) => r.amount)).toEqual([-1, 1]);
+      expect(rows.map((r) => [r.date!.getMonth(), r.date!.getDate()])).toEqual([
+        [11, 3],
+        [10, 23],
+      ]);
+      expect(rows.every((r) => r.parseErrors.length === 0)).toBe(true);
+    });
+
     it("should parse pending and posted rows in one paste", () => {
       const raw = [
         blockP("Menards", "Merchandise", "$0.32"),

@@ -214,6 +214,8 @@ export interface ParsedTransactionRow {
 //   amount follow, so Format C / N status lines and Format O headers are unaffected.
 //
 // Rules shared by all formats:
+//   • Invisible glyphs (U+FFFC icon placeholders, zero-width characters) are
+//     removed first, so a line holding only one counts as blank.
 //   • Reference / suffix lines starting with '#' are ignored.
 //   • Only the FIRST dollar amount on an amount line is captured.
 //   • Negative amounts (refunds) are preserved.
@@ -269,6 +271,13 @@ const FORMAT_P = /^Pending$/i;
 const FORMAT_P_CARD = /^(.+?)\s*(?:\.{3}|\u2026)\s*\d{4}$/;
 /** Menards BIG Card amount line: "$0.32", "-$2.90". */
 const FORMAT_P_AMOUNT = /^[+-]?\$[\d,]+\.\d{2}$/;
+
+/**
+ * Characters copied from icon images and layout markup that carry no text:
+ * U+FFFC object replacement (Capital One's site leaves one per icon, sometimes
+ * on a line of its own), zero-width spaces/joiners, and the byte-order mark.
+ */
+const INVISIBLE_GLYPHS = /[\uFFFC\u200B-\u200D\u2060\uFEFF]/g;
 
 const MONTH_IDX: Record<string, number> = {
   jan: 0,
@@ -632,7 +641,9 @@ export function parseTransactionPaste(
 ): ParsedTransactionRow[] {
   const isCreditAccount = accountType ? isLiabilityAccount(accountType) : false;
   const isDebitAccount = accountType ? isAssetAccount(accountType) : false;
-  const lines = raw.split("\n").map((l) => l.trim());
+  const lines = raw
+    .split("\n")
+    .map((l) => l.replace(INVISIBLE_GLYPHS, "").trim());
   const rows: ParsedTransactionRow[] = [];
   let i = 0;
 
