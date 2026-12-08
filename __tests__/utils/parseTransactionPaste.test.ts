@@ -958,6 +958,84 @@ $655.44`;
 
   // ── Format F ─────────────────────────────────────────────────────────────
 
+  describe("Format Q — WEX HSA account activity table", () => {
+    const header =
+      "    Processed Date    Description    Method    Contribution (Deposit)    Distribution (Withdrawal)    Actual Cash Balance";
+    const spaced = [
+      header,
+      "Show details for $50.00 10/31/2026 Employer Contribution processed on 11/01/2026    ",
+      "11/01/2026    10/31/2026 Employer Contribution    EFT    $50.00        $600.00",
+      "Show details for $200.00 10/31/2026 Payroll Deduction processed on 11/01/2026    ",
+      "11/01/2026    10/31/2026 Payroll Deduction    EFT    $200.00        $550.00",
+      "Show details for $0.05 Interest processed on 10/31/2026    ",
+      "10/31/2026    Interest    None    $0.05        $350.00",
+    ].join("\n");
+
+    it("moves the period date and method out of the description into notes", () => {
+      const rows = parseTransactionPaste(spaced);
+      expect(rows).toHaveLength(3);
+      expect(rows.map((r) => r.description)).toEqual([
+        "Employer Contribution",
+        "Payroll Deduction",
+        "Interest",
+      ]);
+      expect(rows.map((r) => r.notes)).toEqual([
+        "10/31/2026 EFT",
+        "10/31/2026 EFT",
+        "",
+      ]);
+      expect(rows.map((r) => r.amount)).toEqual([50, 200, 0.05]);
+      rows.forEach((r) => expect(r.parseErrors).toEqual([]));
+    });
+
+    it("uses the processed date", () => {
+      const [row] = parseTransactionPaste(spaced);
+      expect(row.date).toEqual(new Date(2026, 10, 1));
+    });
+
+    it("marks contributions as income/paycheck and interest as banking", () => {
+      const rows = parseTransactionPaste(spaced);
+      expect(rows[0].typeHint).toBe("income");
+      expect(rows[0].categoryHint).toBe("paycheck");
+      expect(rows[1].typeHint).toBe("income");
+      expect(rows[1].categoryHint).toBe("paycheck");
+      expect(rows[2].typeHint).toBe("income");
+      expect(rows[2].categoryHint).toBe("banking");
+    });
+
+    it("reads tab-separated columns and signs distributions negative", () => {
+      const raw = [
+        "Show details for $25.00 Pharmacy processed on 11/05/2026\t",
+        "11/05/2026\tPharmacy\tDebit Card\t\t$25.00\t$325.00",
+        "Show details for $10.00 10/31/2026 Employer Contribution processed on 11/01/2026\t",
+        "11/01/2026\t10/31/2026 Employer Contribution\tEFT\t$10.00\t\t$350.00",
+      ].join("\n");
+      const rows = parseTransactionPaste(raw);
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatchObject({
+        description: "Pharmacy",
+        notes: "Debit Card",
+        amount: -25,
+      });
+      expect(rows[0].typeHint).toBeUndefined();
+      expect(rows[1]).toMatchObject({
+        description: "Employer Contribution",
+        notes: "10/31/2026 EFT",
+        amount: 10,
+        typeHint: "income",
+      });
+    });
+
+    it("leaves non-WEX two-date rows to Format B", () => {
+      const rows = parseTransactionPaste(
+        "11/01/2026    11/01/2026    STORE NAME\n#REF\n$5.00    $100.00",
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].description).toBe("STORE NAME");
+      expect(rows[0].typeHint).toBeUndefined();
+    });
+  });
+
   describe("Format O — Capital One checking (month and day on separate lines)", () => {
     const blockO = (
       month: string,

@@ -213,6 +213,19 @@ export interface ParsedTransactionRow {
 //   A "Pending" or "Mon"/"DD" line is only a header when the card line and
 //   amount follow, so Format C / N status lines and Format O headers are unaffected.
 //
+// Format Q — WEX HSA "Account Activity" table (columns: Processed Date /
+// Description / Method / Contribution (Deposit) / Distribution (Withdrawal) /
+// Actual Cash Balance). Recognised only when the paste carries WEX's
+// "Show details for ..." row labels or its column header:
+//   Show details for $75.00 11/30/2026 Employer Contribution processed on 12/01/2026  ← ignored
+//   12/01/2026    11/30/2026 Employer Contribution    EFT    $75.00        $732.39
+//   ↑ processed date (used)  ↑ period date → notes    ↑ method → notes ("None" dropped)
+//   The empty column between the two amounts says which one holds the value:
+//   a deposit is positive, a distribution negative. The balance is ignored.
+//   Description "Employer Contribution", notes "11/30/2026 EFT".
+//   Deposits get type income; "Payroll Deduction" and "Employer Contribution"
+//   get category paycheck, "Interest" gets category banking.
+//
 // Rules shared by all formats:
 //   • Invisible glyphs (U+FFFC icon placeholders, zero-width characters) are
 //     removed first, so a line holding only one counts as blank.
@@ -264,6 +277,18 @@ const UNSIGNED_AMOUNT = /^\$[\d,]+\.\d{2}$/;
 const FORMAT_C_AMOUNT = /^(?:[+]?-?\$-?[\d,]+(?:\.\d+)?|-?[\d,]+\.\d{2})\b/;
 /** How many lines after the day a Format O block may span before its amount. */
 const FORMAT_O_LOOKAHEAD = 6;
+
+/** WEX HSA paste marker: its per-row "Show details for $X ..." label or its table header. */
+const FORMAT_Q_MARKER =
+  /^\s*(?:Show details for \$|.*Contribution \(Deposit\)\s+Distribution \(Withdrawal\))/im;
+/** WEX HSA data row: processed date, then a column gap. */
+const FORMAT_Q_ROW = /^\d{1,2}\/\d{1,2}\/\d{4}(?:\t| {2,})\S/;
+/** WEX's "Show details for ..." label line — carries nothing the data row lacks. */
+const FORMAT_Q_LABEL = /^Show details for \$/i;
+/** Optional period date leading the WEX description ("11/30/2026 Payroll Deduction"). */
+const FORMAT_Q_PERIOD = /^(\d{1,2}\/\d{1,2}\/\d{4})\s+(.*)$/;
+/** A WEX amount cell. */
+const FORMAT_Q_AMOUNT = /^-?\$[\d,]+\.\d{2}$/;
 
 /** Menards BIG Card: bare "Pending" in the date column. */
 const FORMAT_P = /^Pending$/i;
@@ -623,6 +648,77 @@ function stripDataLineTail(line: string): string {
   return tail ? line.slice(0, tail.index).trim() : "";
 }
 
+interface FormatQRow {
+  date: Date | null;
+  description: string;
+  notes: string;
+  amount: number | null;
+  typeHint?: TransactionType;
+  categoryHint?: string;
+}
+
+/**
+ * Parse one WEX HSA data row. Columns are tab-separated in a direct copy;
+ * when the tabs arrive as 4-space runs, splitting on each run keeps the empty
+ * Deposit or Withdrawal cell, so the amount's column is still known.
+ * Returns null when the line is not shaped like a WEX row.
+ */
+function parseFormatQRow(line: string, errors: string[]): FormatQRow | null {
+  const cells = (
+    line.includes("\t") ? line.split("\t") : line.split(/ {4}/)
+  ).map((c) => c.trim());
+  // Drop the trailing balance and any empty cells after it.
+  while (cells.length && !cells[cells.length - 1]) cells.pop();
+  if (cells.length < 4) return null;
+  const balance = cells[cells.length - 1];
+  if (!FORMAT_Q_AMOUNT.test(balance)) return null;
+
+  const [processed, rawDesc, method] = cells;
+  const amountCells = cells.slice(3, cells.length - 1);
+  if (!rawDesc || !method || FORMAT_Q_AMOUNT.test(method)) return null;
+  if (amountCells.some((c) => c && !FORMAT_Q_AMOUNT.test(c))) return null;
+
+  const date = parseDateStr(processed, errors);
+
+  let description = rawDesc;
+  const notes: string[] = [];
+  const period = rawDesc.match(FORMAT_Q_PERIOD);
+  if (period) {
+    notes.push(period[1]);
+    description = period[2].trim();
+  }
+  if (!/^None$/i.test(method)) notes.push(method);
+  if (!description) errors.push("Description is empty");
+
+  // amountCells is [deposit, withdrawal] when the empty cell survived the
+  // split; with only one cell left, it is taken as a deposit.
+  const depositCell = amountCells[0] ?? "";
+  const withdrawalCell = amountCells[1] ?? "";
+  let amount: number | null = null;
+  let isDeposit = false;
+  if (depositCell) {
+    amount = parseFirstAmount(depositCell);
+    isDeposit = true;
+  } else if (withdrawalCell) {
+    const value = parseFirstAmount(withdrawalCell);
+    amount = value === null ? null : -Math.abs(value);
+  }
+  if (amount === null) errors.push("No amount found");
+
+  const isInterest = /^Interest$/i.test(description);
+  const isPaycheck = /^(?:Payroll Deduction|Employer Contribution)$/i.test(
+    description,
+  );
+  return {
+    date,
+    description,
+    notes: notes.join(" "),
+    amount,
+    typeHint: isDeposit || isInterest || isPaycheck ? "income" : undefined,
+    categoryHint: isPaycheck ? "paycheck" : isInterest ? "banking" : undefined,
+  };
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
@@ -645,10 +741,39 @@ export function parseTransactionPaste(
     .split("\n")
     .map((l) => l.replace(INVISIBLE_GLYPHS, "").trim());
   const rows: ParsedTransactionRow[] = [];
+  const isWexPaste = FORMAT_Q_MARKER.test(raw);
   let i = 0;
 
   while (i < lines.length) {
     const line = lines[i];
+
+    // ── Format Q (WEX HSA) ──────────────────────────────────────────────────
+    // Checked first: its rows would otherwise read as Format B / Format G.
+    if (isWexPaste && line) {
+      if (FORMAT_Q_LABEL.test(line)) {
+        i++;
+        continue;
+      }
+      if (FORMAT_Q_ROW.test(line)) {
+        const qErrors: string[] = [];
+        const q = parseFormatQRow(line, qErrors);
+        if (q) {
+          rows.push({
+            id: crypto.randomUUID(),
+            date: q.date,
+            description: q.description,
+            notes: q.notes,
+            cardholder: "",
+            amount: q.amount,
+            parseErrors: qErrors,
+            ...(q.typeHint ? { typeHint: q.typeHint } : {}),
+            ...(q.categoryHint ? { categoryHint: q.categoryHint } : {}),
+          });
+          i++;
+          continue;
+        }
+      }
+    }
 
     if (!line || !isTransactionHeader(lines, i)) {
       i++;
