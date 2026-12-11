@@ -20,7 +20,7 @@
     "@mui/material-nextjs": "^9.6.0",
     "@mui/x-data-grid": "^9.19.0",
     "@opennextjs/cloudflare": "^1.20.20",
-    "@tanstack/react-query": "^5.108.6",
+    "@tanstack/react-query": "^5.108.7",
     "astronomy-engine": "^2.1.19",
     "date-fns": "^4.4.0",
     "next": "^16.5.1",
@@ -42,15 +42,15 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/jest": "^30.0.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/styled-components": "^5.1.36",
     "@types/validator": "^13.15.11",
-    "baseline-browser-mapping": "^2.11.42",
+    "baseline-browser-mapping": "^2.11.44",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
-    "msw": "^3.0.9",
+    "msw": "^3.0.10",
     "node-fetch": "^3.3.2",
     "prettier": "3.10.2",
     "typescript": "^7.0.2"
@@ -81,12 +81,10 @@
   },
   "allowScripts": {
     "esbuild@0.28.1": true,
-    "msw@2.15.0": true,
     "unrs-resolver@1.12.2": true,
     "@parcel/watcher@2.6.0": true,
-    "@swc/core@1.16.22": true,
     "workerd@1.20260730.1": true,
-    "workerd@1.20261019.1": true,
-    "workerd@1.20261129.1": true
+    "workerd@1.20261129.1": true,
+    "@swc/core@1.16.30": true
   }
 }
