@@ -3469,4 +3469,101 @@ Posted Transactions
       });
     });
   });
+
+  describe("Format R — PayPal Cashback Mastercard", () => {
+    const paste = [
+      "Pending",
+      "PAYPAL PURCHASE",
+      "",
+      "Dec 12 \u2219 Purchase",
+      "",
+      "$21.41",
+      "",
+      "Completed",
+      "Export",
+      "",
+      "",
+      "Payment",
+      "",
+      "Dec 9",
+      "",
+      "-$0.01",
+      "",
+      "",
+      "ALIPAYUSINC",
+      "",
+      "Nov 30 \u2219 Purchase",
+      "",
+      "$18.08",
+      "3% cash back",
+      "",
+      "",
+      "",
+      "Payment",
+      "",
+      "Nov 30",
+      "",
+      "-$48.00",
+      "",
+      "",
+      "EBAY",
+      "",
+      "Nov 28 \u2219 Purchase",
+      "",
+      "$1,222.50",
+      "3% cash back",
+    ].join("\n");
+
+    const ymd = (d: Date | null) =>
+      d ? `${d.getMonth() + 1}/${d.getDate()}` : null;
+
+    it("takes the description from the line before the date", () => {
+      const rows = parseTransactionPaste(paste, "credit_card");
+      expect(rows.map((r) => [r.description, ymd(r.date), r.amount])).toEqual([
+        ["PAYPAL PURCHASE", "12/12", 21.41],
+        ["Payment", "12/9", -0.01],
+        ["ALIPAYUSINC", "11/30", 18.08],
+        ["Payment", "11/30", -48],
+        ["EBAY", "11/28", 1222.5],
+      ]);
+      expect(rows.every((r) => r.parseErrors.length === 0)).toBe(true);
+    });
+
+    it("marks payments as bill_pay transfers and leaves purchases alone", () => {
+      const rows = parseTransactionPaste(paste, "credit_card");
+      expect(rows[1]).toMatchObject({
+        typeHint: "transfer",
+        categoryHint: "bill_pay",
+      });
+      expect(rows[0].typeHint).toBeUndefined();
+      expect(rows[0].categoryHint).toBeUndefined();
+    });
+
+    it("accepts a middle dot as the date separator and object-replacement glyphs", () => {
+      const rows = parseTransactionPaste(
+        "\uFFFC\nEBAY\n\nNov 28 \u00B7 Purchase\n\n$292.43\n3% cash back",
+        "credit_card",
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ description: "EBAY", amount: 292.43 });
+    });
+
+    it("flags a row whose description is missing", () => {
+      const rows = parseTransactionPaste(
+        "Export\nDec 12 \u2219 Purchase\n$21.41",
+        "credit_card",
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].parseErrors).toContain("Description is empty");
+    });
+
+    it("does not change Format J pastes without the bullet separator", () => {
+      const rows = parseTransactionPaste(
+        "May 11    3% Cash Back\nJOE'S MARKET #8 LAKEVIEW MN\nJane A Doe\n$46.37",
+        "credit_card",
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].amount).toBe(46.37);
+    });
+  });
 });

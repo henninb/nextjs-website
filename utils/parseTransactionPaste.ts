@@ -226,6 +226,21 @@ export interface ParsedTransactionRow {
 //   Deposits get type income; "Payroll Deduction" and "Employer Contribution"
 //   get category paycheck, "Interest" gets category banking.
 //
+// Format R — PayPal Cashback Mastercard activity. Unlike every other format
+// the description comes BEFORE the date. Recognised only when the paste holds
+// at least one "MMM D ∙ TYPE" line (U+2219, also "·" or "•"); then every
+// "MMM D" or "MMM D ∙ TYPE" line is a date, and nothing else is a header:
+//   Pending                    ← section heading — ignored
+//   PAYPAL PURCHASE            ← description (the line before the date)
+//   Dec 12 ∙ Purchase          ← date ∙ type
+//   $21.41                     ← transaction amount
+//   Completed / Export         ← section heading / button — ignored
+//   Payment                    ← description
+//   Dec 9                      ← payments have no "∙ TYPE" suffix
+//   -$0.01                     ← signed amount (credit to the card)
+//   3% cash back               ← optional rewards line — ignored
+//   "Payment" rows get type transfer and category bill_pay.
+//
 // Rules shared by all formats:
 //   • Invisible glyphs (U+FFFC icon placeholders, zero-width characters) are
 //     removed first, so a line holding only one counts as blank.
@@ -289,6 +304,15 @@ const FORMAT_Q_LABEL = /^Show details for \$/i;
 const FORMAT_Q_PERIOD = /^(\d{1,2}\/\d{1,2}\/\d{4})\s+(.*)$/;
 /** A WEX amount cell. */
 const FORMAT_Q_AMOUNT = /^-?\$[\d,]+\.\d{2}$/;
+
+/** PayPal Cashback Mastercard date line with its type: "Dec 12 ∙ Purchase". */
+const FORMAT_R_TYPED =
+  /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s*[\u2219\u00B7\u2022]\s*\S/im;
+/** PayPal date line, with or without "∙ TYPE": captures "MMM D" and the type. */
+const FORMAT_R_DATE =
+  /^((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2})(?:\s*[\u2219\u00B7\u2022]\s*(.+))?$/i;
+/** PayPal page text that is never a description: section headings and buttons. */
+const FORMAT_R_NOISE = /^(Pending|Completed|Export)$/i;
 
 /** Menards BIG Card: bare "Pending" in the date column. */
 const FORMAT_P = /^Pending$/i;
@@ -742,10 +766,69 @@ export function parseTransactionPaste(
     .map((l) => l.replace(INVISIBLE_GLYPHS, "").trim());
   const rows: ParsedTransactionRow[] = [];
   const isWexPaste = FORMAT_Q_MARKER.test(raw);
+  const isPaypalPaste = FORMAT_R_TYPED.test(raw.replace(INVISIBLE_GLYPHS, ""));
   let i = 0;
 
   while (i < lines.length) {
     const line = lines[i];
+
+    // ── Format R (PayPal Cashback Mastercard) ───────────────────────────────
+    // The description precedes the date, so no other format applies: in a
+    // PayPal paste only date lines start a row, and other lines are skipped.
+    if (isPaypalPaste) {
+      const r = line.match(FORMAT_R_DATE);
+      if (!r) {
+        i++;
+        continue;
+      }
+      const rErrors: string[] = [];
+      const dateR = parseMonthDay(r[1].replace(/\s+/, " "), rErrors);
+
+      let descriptionR = "";
+      for (let k = i - 1; k >= 0; k--) {
+        if (!lines[k]) continue;
+        if (!FORMAT_R_NOISE.test(lines[k]) && !FORMAT_C_AMOUNT.test(lines[k])) {
+          descriptionR = lines[k];
+        }
+        break;
+      }
+      if (!descriptionR) rErrors.push("Description is empty");
+
+      let amountR: number | null = null;
+      i++;
+      while (i < lines.length) {
+        const next = lines[i];
+        if (!next) {
+          i++;
+          continue;
+        }
+        if (FORMAT_C_AMOUNT.test(next)) {
+          amountR = parseFirstAmount(next, isCreditAccount);
+          i++;
+        }
+        break;
+      }
+      if (amountR === null) rErrors.push("No amount found");
+
+      const isPaymentR =
+        /^Payments?$/i.test(descriptionR) || /^Payments?$/i.test(r[2] ?? "");
+      rows.push({
+        id: crypto.randomUUID(),
+        date: dateR,
+        description: descriptionR,
+        notes: "",
+        cardholder: "",
+        amount: amountR,
+        parseErrors: rErrors,
+        ...(isPaymentR
+          ? {
+              typeHint: "transfer" as TransactionType,
+              categoryHint: "bill_pay",
+            }
+          : {}),
+      });
+      continue;
+    }
 
     // ── Format Q (WEX HSA) ──────────────────────────────────────────────────
     // Checked first: its rows would otherwise read as Format B / Format G.
