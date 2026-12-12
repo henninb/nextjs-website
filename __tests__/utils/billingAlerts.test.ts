@@ -59,6 +59,39 @@ describe("computeCurrentDueDate", () => {
     });
     expect(computeCurrentDueDate(account, NOW)).toBeNull();
   });
+
+  it("uses a fixed monthly due day for a mortgage without a statement cycle", () => {
+    const dueLater = card({
+      accountType: "mortgage",
+      billingDueDaySameMonth: 9,
+    });
+    expect(ymd(computeCurrentDueDate(dueLater, NOW))).toBe("2026-12-09");
+    const dueToday = card({
+      accountType: "mortgage",
+      billingDueDaySameMonth: 7,
+    });
+    expect(ymd(computeCurrentDueDate(dueToday, NOW))).toBe("2026-12-07");
+    const duePassed = card({
+      accountType: "mortgage",
+      billingDueDaySameMonth: 1,
+    });
+    expect(ymd(computeCurrentDueDate(duePassed, NOW))).toBe("2027-01-01");
+  });
+
+  it("clamps a fixed monthly due day past the end of a short month", () => {
+    const account = card({
+      accountType: "auto_loan",
+      billingDueDaySameMonth: 31,
+    });
+    const lateFeb = new Date(2027, 1, 10);
+    expect(ymd(computeCurrentDueDate(account, lateFeb))).toBe("2027-02-28");
+  });
+
+  it("returns null for a mortgage with no due day", () => {
+    expect(
+      computeCurrentDueDate(card({ accountType: "mortgage" }), NOW),
+    ).toBeNull();
+  });
 });
 
 describe("computeNextStatementCloseDate", () => {
@@ -184,5 +217,15 @@ describe("getBillingAlerts", () => {
         NOW,
       ),
     ).toEqual({ dueSoon: null, closingSoon: null });
+  });
+
+  it("flags a mortgage payment due soon on its fixed monthly day", () => {
+    const { dueSoon, closingSoon } = getBillingAlerts(
+      card({ accountType: "mortgage", billingDueDaySameMonth: 10 }),
+      NOW,
+    );
+    expect(ymd(dueSoon?.date ?? null)).toBe("2026-12-10");
+    expect(dueSoon?.daysAway).toBe(3);
+    expect(closingSoon).toBeNull();
   });
 });

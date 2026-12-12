@@ -2,7 +2,10 @@
 // "payment due soon" / "statement closing soon" alerts on the accounts page.
 
 import Account from "../model/Account";
-import { isCreditCardAccount } from "../model/AccountTypeUtils";
+import {
+  isCreditCardAccount,
+  isPayableAccount,
+} from "../model/AccountTypeUtils";
 import { nthBusinessDayOfMonth } from "./billingDates";
 
 /** Days before the due date (inclusive) that the "due soon" alert shows. */
@@ -40,16 +43,50 @@ function applyWeekendShift(d: Date, weekendShift?: string): Date {
   return d;
 }
 
+/** Day `dueDay` of the given month, clamped to the month's last day. */
+function dayOfMonthClamped(year: number, month: number, dueDay: number): Date {
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return new Date(year, month, Math.min(dueDay, lastDay));
+}
+
 /**
- * Current payment due date for a credit card, or null when the account is not
- * a credit card or lacks billing settings. A due date of today is still
- * current; the next cycle's date is used only once the due date has passed.
+ * Due date for an account billed on the same day every month with no
+ * statement cycle (a mortgage or loan): this month's due day when it is today
+ * or later, otherwise next month's.
+ */
+function computeFixedMonthlyDueDate(dueDay: number, now: Date): Date {
+  const today = startOfDay(now);
+  const thisMonth = dayOfMonthClamped(
+    today.getFullYear(),
+    today.getMonth(),
+    dueDay,
+  );
+  if (thisMonth >= today) return thisMonth;
+  return dayOfMonthClamped(today.getFullYear(), today.getMonth() + 1, dueDay);
+}
+
+/**
+ * Current payment due date, or null when the account lacks billing settings.
+ * Credit cards derive it from the statement cycle. Other payable accounts
+ * (mortgages, loans, utilities) with no statement close day but a
+ * billingDueDaySameMonth are due on that day every month. A due date of today
+ * is still current; the next cycle's date is used only once it has passed.
  */
 export function computeCurrentDueDate(
   account: Account,
   now: Date = new Date(),
 ): Date | null {
-  if (!isCreditCardAccount(account.accountType)) return null;
+  if (!isCreditCardAccount(account.accountType)) {
+    if (
+      isPayableAccount(account.accountType) &&
+      account.billingDueDaySameMonth &&
+      !account.billingStatementCloseDay &&
+      !account.billingStatementCloseBusinessDay
+    ) {
+      return computeFixedMonthlyDueDate(account.billingDueDaySameMonth, now);
+    }
+    return null;
+  }
 
   const {
     billingStatementCloseDay,
@@ -190,8 +227,8 @@ export interface BillingAlerts {
 }
 
 /**
- * Alerts for a credit card: "due soon" within DUE_SOON_DAYS of the due date
- * (only when a cleared balance is owed), and "closing soon" within
+ * Billing alerts: "due soon" within DUE_SOON_DAYS of the due date (only when
+ * a cleared balance is owed), and, for credit cards, "closing soon" within
  * CLOSING_SOON_DAYS of the statement close.
  */
 export function getBillingAlerts(

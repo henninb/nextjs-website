@@ -293,6 +293,17 @@ export default function Accounts() {
     activeFilters.balanceStatus === "hasActivity" &&
     activeFilters.accountNamePattern === "all";
 
+  const { data: smallBalances } = useSmallBalanceFetch();
+
+  // Small-balance amount per account, from active t_small_balance rows only.
+  const smallBalanceAmountByAccountId = useMemo(() => {
+    const amounts = new Map<number, number>();
+    for (const row of smallBalances ?? []) {
+      if (row.activeStatus) amounts.set(row.accountId, row.amount);
+    }
+    return amounts;
+  }, [smallBalances]);
+
   // Filter accounts based on search and filters
   const filteredAccounts = useMemo(() => {
     if (!fetchedAccounts) return [];
@@ -362,36 +373,44 @@ export default function Accounts() {
             account.accountNameOwner.toLowerCase().includes("mercer") ||
             account.accountNameOwner.toLowerCase().includes("wex")));
 
+      // Under the Payment Required preset, an account with an active small
+      // balance stays listed (in the "At Small Balance" section) even once
+      // it is paid down to zero or carries a credit.
+      const hasActiveSmallBalance =
+        isPaymentRequiredPreset &&
+        account.accountId != null &&
+        smallBalanceAmountByAccountId.has(account.accountId);
+
       return (
         matchesSearch &&
         matchesType &&
         matchesStatus &&
-        matchesBalance &&
+        (matchesBalance || hasActiveSmallBalance) &&
         matchesAccountNamePattern
       );
     });
-  }, [fetchedAccounts, searchTerm, activeFilters]);
-
-  const { data: smallBalances } = useSmallBalanceFetch();
+  }, [
+    fetchedAccounts,
+    searchTerm,
+    activeFilters,
+    isPaymentRequiredPreset,
+    smallBalanceAmountByAccountId,
+  ]);
 
   // Under the Payment Required preset, accounts whose balance (cleared +
   // outstanding) is at or below their active t_small_balance amount move to a
   // separate "At Small Balance" section; everything else stays in the main one.
   const { paymentRequiredAccounts, smallBalanceAccounts } = useMemo(() => {
     const visible = filteredAccounts.filter((row) => row != null);
-    if (!isPaymentRequiredPreset || !smallBalances?.length) {
+    if (!isPaymentRequiredPreset || smallBalanceAmountByAccountId.size === 0) {
       return { paymentRequiredAccounts: visible, smallBalanceAccounts: [] };
-    }
-    const amountByAccountId = new Map<number, number>();
-    for (const row of smallBalances) {
-      if (row.activeStatus) amountByAccountId.set(row.accountId, row.amount);
     }
     const main: Account[] = [];
     const small: Account[] = [];
     for (const account of visible) {
       const amount =
         account.accountId != null
-          ? amountByAccountId.get(account.accountId)
+          ? smallBalanceAmountByAccountId.get(account.accountId)
           : undefined;
       if (
         amount != null &&
@@ -407,7 +426,11 @@ export default function Accounts() {
       }
     }
     return { paymentRequiredAccounts: main, smallBalanceAccounts: small };
-  }, [filteredAccounts, isPaymentRequiredPreset, smallBalances]);
+  }, [
+    filteredAccounts,
+    isPaymentRequiredPreset,
+    smallBalanceAmountByAccountId,
+  ]);
 
   const handleClearFilters = () => {
     setSearchTerm("");

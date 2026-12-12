@@ -1138,6 +1138,39 @@ describe("pages/finance/index (Accounts)", () => {
               future: 0,
               cleared: 0.5,
             },
+            {
+              // Paid down to zero -> still listed in the small-balance section
+              accountId: 8,
+              accountNameOwner: "card-zero-small_test",
+              accountType: "credit_card",
+              activeStatus: true,
+              moniker: "ZERO",
+              outstanding: 0,
+              future: 0,
+              cleared: 0,
+            },
+            {
+              // Overpaid (credit balance) -> still listed in the small-balance section
+              accountId: 9,
+              accountNameOwner: "card-credit-small_test",
+              accountType: "credit_card",
+              activeStatus: true,
+              moniker: "CREDIT",
+              outstanding: 0,
+              future: 0,
+              cleared: -3,
+            },
+            {
+              // Zero balance with a disabled small-balance row -> hidden
+              accountId: 10,
+              accountNameOwner: "card-zero-disabled_test",
+              accountType: "credit_card",
+              activeStatus: true,
+              moniker: "ZERODIS",
+              outstanding: 0,
+              future: 0,
+              cleared: 0,
+            },
           ],
           isSuccess: true,
           isFetching: false,
@@ -1154,7 +1187,14 @@ describe("pages/finance/index (Accounts)", () => {
           activeStatus,
         });
         mockUseSmallBalanceFetch.mockReturnValue({
-          data: [row(5, true), row(6, true), row(7, false)],
+          data: [
+            row(5, true),
+            row(6, true),
+            row(7, false),
+            row(8, true),
+            row(9, true),
+            row(10, false),
+          ],
         });
       });
 
@@ -1174,11 +1214,20 @@ describe("pages/finance/index (Accounts)", () => {
 
           const section = screen.getByTestId("small-balance-section");
           expect(
-            within(section).getByText("At Small Balance (1)"),
+            within(section).getByText("At Small Balance (3)"),
           ).toBeInTheDocument();
           expect(
             within(section).getByText("card-at-small_test"),
           ).toBeInTheDocument();
+          expect(
+            within(section).getByText("card-zero-small_test"),
+          ).toBeInTheDocument();
+          expect(
+            within(section).getByText("card-credit-small_test"),
+          ).toBeInTheDocument();
+          expect(
+            screen.queryByText("card-zero-disabled_test"),
+          ).not.toBeInTheDocument();
           expect(
             within(section).queryByText("card-above-small_test"),
           ).not.toBeInTheDocument();
@@ -1205,6 +1254,17 @@ describe("pages/finance/index (Accounts)", () => {
           screen.queryByTestId("small-balance-section"),
         ).not.toBeInTheDocument();
         expect(screen.getByText("card-at-small_test")).toBeInTheDocument();
+      });
+
+      it("keeps zero-balance small-balance accounts hidden outside the preset", () => {
+        render(<AccountsPage />, { wrapper: createWrapper() });
+
+        fireEvent.click(screen.getByLabelText(/grid view/i));
+        fireEvent.click(screen.getByText("Needs Attention"));
+
+        expect(
+          screen.queryByText("card-zero-small_test"),
+        ).not.toBeInTheDocument();
       });
     });
 
