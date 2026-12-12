@@ -1,8 +1,10 @@
 import Account from "../../model/Account";
 import {
+  compareDaysUntilDue,
   computeCurrentDueDate,
   computeNextStatementCloseDate,
   daysBetween,
+  daysUntilDue,
   getBillingAlerts,
 } from "../../utils/billingAlerts";
 
@@ -91,6 +93,62 @@ describe("computeCurrentDueDate", () => {
     expect(
       computeCurrentDueDate(card({ accountType: "mortgage" }), NOW),
     ).toBeNull();
+  });
+});
+
+describe("daysUntilDue", () => {
+  it("returns 0 when the payment is due today", () => {
+    const account = card({
+      billingStatementCloseDay: 1,
+      billingDueDaySameMonth: 7,
+    });
+    expect(daysUntilDue(account, NOW)).toBe(0);
+  });
+
+  it("counts calendar days to a later due date", () => {
+    const account = card({
+      billingStatementCloseDay: 10,
+      billingDueDayNextMonth: 5,
+    });
+    // Dec 7 2026 -> Jan 5 2027
+    expect(daysUntilDue(account, NOW)).toBe(29);
+  });
+
+  it("returns null when the account has no billing settings", () => {
+    expect(daysUntilDue(card({}), NOW)).toBeNull();
+  });
+
+  it("returns null for non-credit-card accounts", () => {
+    const account = card({
+      accountType: "checking",
+      billingStatementCloseDay: 1,
+      billingDueDaySameMonth: 7,
+    });
+    expect(daysUntilDue(account, NOW)).toBeNull();
+  });
+});
+
+describe("compareDaysUntilDue", () => {
+  const values = [12, null, 0, 5, null];
+
+  it("sorts soonest first and nulls last when ascending", () => {
+    expect([...values].sort(compareDaysUntilDue("asc"))).toEqual([
+      0,
+      5,
+      12,
+      null,
+      null,
+    ]);
+  });
+
+  it("sorts latest first and keeps nulls last when descending", () => {
+    expect([...values].sort(compareDaysUntilDue("desc"))).toEqual([
+      12,
+      5,
+      0,
+      null,
+      null,
+    ]);
   });
 });
 

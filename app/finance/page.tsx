@@ -76,7 +76,11 @@ import AccountCardSkeleton from "../../components/AccountCardSkeleton";
 import { useAuth } from "../../components/AuthProvider";
 import { modalTitles, modalBodies } from "../../utils/modalMessages";
 import { z } from "zod";
-import { computeCurrentDueDate, daysBetween } from "../../utils/billingAlerts";
+import {
+  compareDaysUntilDue,
+  computeCurrentDueDate,
+  daysUntilDue,
+} from "../../utils/billingAlerts";
 import BillingAlertIcons from "../../components/BillingAlertIcons";
 
 const AccountCacheSchema = z.object({
@@ -736,17 +740,8 @@ export default function Accounts() {
       type: "number",
       headerAlign: "right",
       align: "right",
-      valueGetter: (_value, row) => {
-        const dueDate = computeCurrentDueDate(row as Account);
-        return dueDate ? daysBetween(new Date(), dueDate) : null;
-      },
-      // Accounts without a due date sort last in either direction.
-      getSortComparator: (sortDirection) => (a, b) => {
-        if (a == null && b == null) return 0;
-        if (a == null) return 1;
-        if (b == null) return -1;
-        return sortDirection === "desc" ? b - a : a - b;
-      },
+      valueGetter: (_value, row) => daysUntilDue(row as Account),
+      getSortComparator: compareDaysUntilDue,
       renderCell: (params) => {
         if (params.value == null) return "";
         const dueDate = computeCurrentDueDate(params.row as Account);

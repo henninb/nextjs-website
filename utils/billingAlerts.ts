@@ -215,6 +215,34 @@ export function computeNextStatementCloseDate(
   );
 }
 
+/**
+ * Days from today until the current due date (0 when due today), or null when
+ * the account has no due date.
+ */
+export function daysUntilDue(
+  account: Account,
+  now: Date = new Date(),
+): number | null {
+  const dueDate = computeCurrentDueDate(account, now);
+  return dueDate ? daysBetween(now, dueDate) : null;
+}
+
+/**
+ * Sort comparator for days-until-due values: soonest first when ascending,
+ * latest first when descending, and accounts without a due date (null) last
+ * in either direction.
+ */
+export function compareDaysUntilDue(
+  sortDirection: "asc" | "desc" | null | undefined,
+): (a: number | null, b: number | null) => number {
+  return (a, b) => {
+    if (a == null && b == null) return 0;
+    if (a == null) return 1;
+    if (b == null) return -1;
+    return sortDirection === "desc" ? b - a : a - b;
+  };
+}
+
 export interface BillingAlert {
   date: Date;
   /** Days from today; 0 means today. */
