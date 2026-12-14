@@ -39,6 +39,7 @@ import {
 
 import Payment from "../../../model/Payment";
 import Account from "../../../model/Account";
+import { formatAccountLabel } from "../../../utils/accountLabel";
 import {
   isAssetAccount,
   isPayableAccount,
@@ -477,7 +478,7 @@ export default function PaymentsNextGen() {
             options={(fetchedAccounts || []).filter((a) =>
               isAssetAccount(a.accountType),
             )}
-            getOptionLabel={(a: Account) => a.accountNameOwner || ""}
+            getOptionLabel={(a: Account) => formatAccountLabel(a)}
             isOptionEqualToValue={(o, v) =>
               o.accountNameOwner === v?.accountNameOwner
             }
@@ -509,7 +510,7 @@ export default function PaymentsNextGen() {
             options={(fetchedAccounts || []).filter((a) =>
               isPayableAccount(a.accountType),
             )}
-            getOptionLabel={(a: Account) => a.accountNameOwner || ""}
+            getOptionLabel={(a: Account) => formatAccountLabel(a)}
             isOptionEqualToValue={(o, v) =>
               o.accountNameOwner === v?.accountNameOwner
             }

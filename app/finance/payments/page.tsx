@@ -41,6 +41,7 @@ import Transaction from "../../../model/Transaction";
 import useAccountFetch from "../../../hooks/useAccountFetch";
 import useParameterFetch from "../../../hooks/useParameterFetch";
 import Account from "../../../model/Account";
+import { formatAccountLabel } from "../../../utils/accountLabel";
 import {
   isAssetAccount,
   isLiabilityAccount,
@@ -858,7 +859,7 @@ export default function Payments() {
                 )
               : []
           }
-          getOptionLabel={(account: Account) => account.accountNameOwner || ""}
+          getOptionLabel={(account: Account) => formatAccountLabel(account)}
           isOptionEqualToValue={(option, value) =>
             option.accountNameOwner === value?.accountNameOwner
           }
@@ -896,7 +897,7 @@ export default function Payments() {
                 )
               : []
           }
-          getOptionLabel={(account: Account) => account.accountNameOwner || ""}
+          getOptionLabel={(account: Account) => formatAccountLabel(account)}
           isOptionEqualToValue={(option, value) =>
             option.accountNameOwner === value?.accountNameOwner
           }

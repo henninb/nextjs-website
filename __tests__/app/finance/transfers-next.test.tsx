@@ -362,16 +362,16 @@ describe("TransfersNextGen page", () => {
 
       // Check if account options are available in both dropdowns
       expect(
-        screen.getByTestId("option-source-Checking Account"),
+        screen.getByTestId("option-source-Checking Account (CHK)"),
       ).toBeInTheDocument();
       expect(
-        screen.getByTestId("option-source-Savings Account"),
+        screen.getByTestId("option-source-Savings Account (SAV)"),
       ).toBeInTheDocument();
       expect(
-        screen.getByTestId("option-destination-Checking Account"),
+        screen.getByTestId("option-destination-Checking Account (CHK)"),
       ).toBeInTheDocument();
       expect(
-        screen.getByTestId("option-destination-Savings Account"),
+        screen.getByTestId("option-destination-Savings Account (SAV)"),
       ).toBeInTheDocument();
     });
 
@@ -385,25 +385,27 @@ describe("TransfersNextGen page", () => {
 
       // Initially both accounts should be available in destination
       expect(
-        screen.getByTestId("option-destination-Checking Account"),
+        screen.getByTestId("option-destination-Checking Account (CHK)"),
       ).toBeInTheDocument();
       expect(
-        screen.getByTestId("option-destination-Savings Account"),
+        screen.getByTestId("option-destination-Savings Account (SAV)"),
       ).toBeInTheDocument();
 
       // Select source account by clicking the option from source dropdown
-      fireEvent.click(screen.getByTestId("option-source-Checking Account"));
+      fireEvent.click(
+        screen.getByTestId("option-source-Checking Account (CHK)"),
+      );
 
       // Wait for the component to re-render and filter the destination options
       await waitFor(() => {
         expect(
-          screen.queryByTestId("option-destination-Checking Account"),
+          screen.queryByTestId("option-destination-Checking Account (CHK)"),
         ).not.toBeInTheDocument();
       });
 
       // Destination dropdown should only have Savings Account
       expect(
-        screen.getByTestId("option-destination-Savings Account"),
+        screen.getByTestId("option-destination-Savings Account (SAV)"),
       ).toBeInTheDocument();
     });
 
@@ -415,16 +417,16 @@ describe("TransfersNextGen page", () => {
 
       // Initially both accounts should be available for both dropdowns
       expect(
-        screen.getByTestId("option-source-Checking Account"),
+        screen.getByTestId("option-source-Checking Account (CHK)"),
       ).toBeInTheDocument();
       expect(
-        screen.getByTestId("option-source-Savings Account"),
+        screen.getByTestId("option-source-Savings Account (SAV)"),
       ).toBeInTheDocument();
       expect(
-        screen.getByTestId("option-destination-Checking Account"),
+        screen.getByTestId("option-destination-Checking Account (CHK)"),
       ).toBeInTheDocument();
       expect(
-        screen.getByTestId("option-destination-Savings Account"),
+        screen.getByTestId("option-destination-Savings Account (SAV)"),
       ).toBeInTheDocument();
     });
 
@@ -452,16 +454,16 @@ describe("TransfersNextGen page", () => {
 
       // Verify dropdowns are present but no options
       expect(
-        screen.queryByTestId("option-source-Checking Account"),
+        screen.queryByTestId("option-source-Checking Account (CHK)"),
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByTestId("option-source-Savings Account"),
+        screen.queryByTestId("option-source-Savings Account (SAV)"),
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByTestId("option-destination-Checking Account"),
+        screen.queryByTestId("option-destination-Checking Account (CHK)"),
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByTestId("option-destination-Savings Account"),
+        screen.queryByTestId("option-destination-Savings Account (SAV)"),
       ).not.toBeInTheDocument();
     });
 
@@ -477,10 +479,14 @@ describe("TransfersNextGen page", () => {
       fireEvent.click(screen.getByText("Add Transfer"));
 
       // Select source account
-      fireEvent.click(screen.getByTestId("option-source-Checking Account"));
+      fireEvent.click(
+        screen.getByTestId("option-source-Checking Account (CHK)"),
+      );
 
       // Select destination account
-      fireEvent.click(screen.getByTestId("option-destination-Savings Account"));
+      fireEvent.click(
+        screen.getByTestId("option-destination-Savings Account (SAV)"),
+      );
 
       // Set amount and submit to verify transfer data is populated
       const amountInput = screen.getByLabelText(/Amount/i);

@@ -35,6 +35,7 @@ import Transfer from "../../../model/Transfer";
 import Transaction from "../../../model/Transaction";
 import useAccountFetch from "../../../hooks/useAccountFetch";
 import Account from "../../../model/Account";
+import { formatAccountLabel } from "../../../utils/accountLabel";
 import { isAssetAccount } from "../../../model/AccountTypeUtils";
 import useTransferUpdate from "../../../hooks/useTransferUpdate";
 import PageHeader from "../../../components/PageHeader";
@@ -110,12 +111,16 @@ export default function Transfers() {
   }>({});
   const [transferData, setTransferData] =
     useState<Transfer>(initialTransferData);
-  const [selectedTransfer, setSelectedTransfer] = useState<Transfer | null>(null);
+  const [selectedTransfer, setSelectedTransfer] = useState<Transfer | null>(
+    null,
+  );
   const [linkedTransactions, setLinkedTransactions] = useState<{
     source: Transaction | null;
     destination: Transaction | null;
   }>({ source: null, destination: null });
-  const [availableSourceAccounts, setAvailableSourceAccounts] = useState<Account[]>([]);
+  const [availableSourceAccounts, setAvailableSourceAccounts] = useState<
+    Account[]
+  >([]);
   const [availableDestinationAccounts, setAvailableDestinationAccounts] =
     useState<Account[]>([]);
   const [selectedSourceAccount, setSelectedSourceAccount] =
@@ -167,10 +172,14 @@ export default function Transfers() {
   useEffect(() => {
     if (isSuccessAccounts) {
       setAvailableSourceAccounts(
-        fetchedAccounts.filter((account) => isAssetAccount(account.accountType)),
+        fetchedAccounts.filter((account) =>
+          isAssetAccount(account.accountType),
+        ),
       );
       setAvailableDestinationAccounts(
-        fetchedAccounts.filter((account) => isAssetAccount(account.accountType)),
+        fetchedAccounts.filter((account) =>
+          isAssetAccount(account.accountType),
+        ),
       );
     }
   }, [isSuccessAccounts, fetchedAccounts]);
@@ -186,8 +195,8 @@ export default function Transfers() {
       );
     } else if (isSuccessAccounts) {
       setAvailableDestinationAccounts(
-        (fetchedAccounts || []).filter(
-          (account) => isAssetAccount(account.accountType),
+        (fetchedAccounts || []).filter((account) =>
+          isAssetAccount(account.accountType),
         ),
       );
     }
@@ -205,8 +214,8 @@ export default function Transfers() {
       );
     } else if (isSuccessAccounts) {
       setAvailableSourceAccounts(
-        (fetchedAccounts || []).filter(
-          (account) => isAssetAccount(account.accountType),
+        (fetchedAccounts || []).filter((account) =>
+          isAssetAccount(account.accountType),
         ),
       );
     }
@@ -280,7 +289,11 @@ export default function Transfers() {
   };
 
   const handleAddRow = async (newData: Transfer) => {
-    const errs = validateAmountAndAccounts(newData?.amount, newData?.sourceAccount, newData?.destinationAccount);
+    const errs = validateAmountAndAccounts(
+      newData?.amount,
+      newData?.sourceAccount,
+      newData?.destinationAccount,
+    );
     if (Object.keys(errs).length > 0) {
       setFormErrors(errs);
       setMessage(errs.accounts || errs.amount || "Validation failed");
@@ -446,7 +459,11 @@ export default function Transfers() {
                 }
                 pageSizeOptions={[25, 50, 100]}
                 processRowUpdate={createProcessRowUpdate<Transfer>(
-                  (newRow, oldRow) => updateTransfer({ oldTransfer: oldRow, newTransfer: newRow }),
+                  (newRow, oldRow) =>
+                    updateTransfer({
+                      oldTransfer: oldRow,
+                      newTransfer: newRow,
+                    }),
                   "Transfer updated.",
                   "Update Transfer failure.",
                   handleSuccess,
@@ -470,9 +487,7 @@ export default function Transfers() {
                 variant="create"
                 actionLabel="Add Transfer"
                 onAction={() => {
-                  setTransferData(
-                    lastSubmittedTransfer || initialTransferData,
-                  );
+                  setTransferData(lastSubmittedTransfer || initialTransferData);
                   setFormErrors({});
                   setSelectedSourceAccount(null);
                   setSelectedDestinationAccount(null);
@@ -513,91 +528,260 @@ export default function Transfers() {
         <DialogContent>
           <>
             <Alert severity="error" sx={{ mb: 2 }}>
-              The following <strong>3 records</strong> will be permanently deleted. This action cannot be undone.
+              The following <strong>3 records</strong> will be permanently
+              deleted. This action cannot be undone.
             </Alert>
 
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5 }}>
-                Transfer Record (1)
-              </Typography>
-              <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
-                <Box sx={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 12px", fontSize: "0.875rem" }}>
-                  <Typography variant="caption" color="text.secondary">ID</Typography>
-                  <Typography variant="body2">{selectedTransfer?.transferId}</Typography>
-                  <Typography variant="caption" color="text.secondary">Date</Typography>
-                  <Typography variant="body2">{selectedTransfer ? formatDateForDisplay(selectedTransfer.transactionDate) : ""}</Typography>
-                  <Typography variant="caption" color="text.secondary">From</Typography>
-                  <Typography variant="body2">{selectedTransfer?.sourceAccount}</Typography>
-                  <Typography variant="caption" color="text.secondary">To</Typography>
-                  <Typography variant="body2">{selectedTransfer?.destinationAccount}</Typography>
-                  <Typography variant="caption" color="text.secondary">Amount</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{selectedTransfer ? currencyFormat(selectedTransfer.amount) : ""}</Typography>
+            <Typography
+              variant="subtitle2"
+              sx={{
+                mb: 1,
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: 0.5,
+              }}
+            >
+              Transfer Record (1)
+            </Typography>
+            <Paper variant="outlined" sx={{ p: 1.5, mb: 2 }}>
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: "auto 1fr",
+                  gap: "2px 12px",
+                  fontSize: "0.875rem",
+                }}
+              >
+                <Typography variant="caption" color="text.secondary">
+                  ID
+                </Typography>
+                <Typography variant="body2">
+                  {selectedTransfer?.transferId}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Date
+                </Typography>
+                <Typography variant="body2">
+                  {selectedTransfer
+                    ? formatDateForDisplay(selectedTransfer.transactionDate)
+                    : ""}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  From
+                </Typography>
+                <Typography variant="body2">
+                  {selectedTransfer?.sourceAccount}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  To
+                </Typography>
+                <Typography variant="body2">
+                  {selectedTransfer?.destinationAccount}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  Amount
+                </Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {selectedTransfer
+                    ? currencyFormat(selectedTransfer.amount)
+                    : ""}
+                </Typography>
+              </Box>
+            </Paper>
+
+            <Divider sx={{ my: 1.5 }} />
+
+            <Typography
+              variant="subtitle2"
+              sx={{
+                mb: 1,
+                fontWeight: 700,
+                textTransform: "uppercase",
+                letterSpacing: 0.5,
+              }}
+            >
+              Linked Transaction Records (2)
+            </Typography>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: "block", mb: 1 }}
+            >
+              Values shown are derived from the transfer record and may differ
+              from the current transaction state if edited separately.
+            </Typography>
+
+            {linkedTransactions.source || linkedTransactions.destination ? (
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+                {linkedTransactions.source && (
+                  <Paper variant="outlined" sx={{ p: 1.5 }}>
+                    <Typography
+                      variant="caption"
+                      color="primary"
+                      sx={{ fontWeight: 600, display: "block", mb: 0.5 }}
+                    >
+                      Withdrawal Transaction
+                    </Typography>
+                    <Box
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: "auto 1fr",
+                        gap: "2px 12px",
+                        fontSize: "0.875rem",
+                      }}
+                    >
+                      <Typography variant="caption" color="text.secondary">
+                        Account
+                      </Typography>
+                      <Typography variant="body2">
+                        {linkedTransactions.source.accountNameOwner}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Description
+                      </Typography>
+                      <Typography variant="body2">
+                        {linkedTransactions.source.description}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Amount
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {currencyFormat(linkedTransactions.source.amount)}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Date
+                      </Typography>
+                      <Typography variant="body2">
+                        {formatDateForDisplay(
+                          linkedTransactions.source.transactionDate,
+                        )}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        GUID
+                      </Typography>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontFamily: "monospace",
+                          fontSize: "0.75rem",
+                          wordBreak: "break-all",
+                        }}
+                      >
+                        {linkedTransactions.source.guid}
+                      </Typography>
+                    </Box>
+                  </Paper>
+                )}
+                {linkedTransactions.destination && (
+                  <Paper variant="outlined" sx={{ p: 1.5 }}>
+                    <Typography
+                      variant="caption"
+                      color="success.main"
+                      sx={{ fontWeight: 600, display: "block", mb: 0.5 }}
+                    >
+                      Deposit Transaction
+                    </Typography>
+                    <Box
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: "auto 1fr",
+                        gap: "2px 12px",
+                        fontSize: "0.875rem",
+                      }}
+                    >
+                      <Typography variant="caption" color="text.secondary">
+                        Account
+                      </Typography>
+                      <Typography variant="body2">
+                        {linkedTransactions.destination.accountNameOwner}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Description
+                      </Typography>
+                      <Typography variant="body2">
+                        {linkedTransactions.destination.description}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Amount
+                      </Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {currencyFormat(linkedTransactions.destination.amount)}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Date
+                      </Typography>
+                      <Typography variant="body2">
+                        {formatDateForDisplay(
+                          linkedTransactions.destination.transactionDate,
+                        )}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        GUID
+                      </Typography>
+                      <Typography
+                        variant="body2"
+                        sx={{
+                          fontFamily: "monospace",
+                          fontSize: "0.75rem",
+                          wordBreak: "break-all",
+                        }}
+                      >
+                        {linkedTransactions.destination.guid}
+                      </Typography>
+                    </Box>
+                  </Paper>
+                )}
+              </Box>
+            ) : (
+              <Paper variant="outlined" sx={{ p: 1.5 }}>
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "auto 1fr",
+                    gap: "2px 12px",
+                  }}
+                >
+                  <Typography variant="caption" color="text.secondary">
+                    Withdrawal Account
+                  </Typography>
+                  <Typography variant="body2">
+                    {selectedTransfer?.sourceAccount}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Withdrawal GUID
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontFamily: "monospace",
+                      fontSize: "0.75rem",
+                      wordBreak: "break-all",
+                    }}
+                  >
+                    {selectedTransfer?.guidSource ?? "—"}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Deposit Account
+                  </Typography>
+                  <Typography variant="body2">
+                    {selectedTransfer?.destinationAccount}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Deposit GUID
+                  </Typography>
+                  <Typography
+                    variant="body2"
+                    sx={{
+                      fontFamily: "monospace",
+                      fontSize: "0.75rem",
+                      wordBreak: "break-all",
+                    }}
+                  >
+                    {selectedTransfer?.guidDestination ?? "—"}
+                  </Typography>
                 </Box>
               </Paper>
-
-              <Divider sx={{ my: 1.5 }} />
-
-              <Typography variant="subtitle2" sx={{ mb: 1, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5 }}>
-                Linked Transaction Records (2)
-              </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
-                Values shown are derived from the transfer record and may differ from the current transaction state if edited separately.
-              </Typography>
-
-              {linkedTransactions.source || linkedTransactions.destination ? (
-                <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-                  {linkedTransactions.source && (
-                    <Paper variant="outlined" sx={{ p: 1.5 }}>
-                      <Typography variant="caption" color="primary" sx={{ fontWeight: 600, display: "block", mb: 0.5 }}>
-                        Withdrawal Transaction
-                      </Typography>
-                      <Box sx={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 12px", fontSize: "0.875rem" }}>
-                        <Typography variant="caption" color="text.secondary">Account</Typography>
-                        <Typography variant="body2">{linkedTransactions.source.accountNameOwner}</Typography>
-                        <Typography variant="caption" color="text.secondary">Description</Typography>
-                        <Typography variant="body2">{linkedTransactions.source.description}</Typography>
-                        <Typography variant="caption" color="text.secondary">Amount</Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>{currencyFormat(linkedTransactions.source.amount)}</Typography>
-                        <Typography variant="caption" color="text.secondary">Date</Typography>
-                        <Typography variant="body2">{formatDateForDisplay(linkedTransactions.source.transactionDate)}</Typography>
-                        <Typography variant="caption" color="text.secondary">GUID</Typography>
-                        <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: "0.75rem", wordBreak: "break-all" }}>{linkedTransactions.source.guid}</Typography>
-                      </Box>
-                    </Paper>
-                  )}
-                  {linkedTransactions.destination && (
-                    <Paper variant="outlined" sx={{ p: 1.5 }}>
-                      <Typography variant="caption" color="success.main" sx={{ fontWeight: 600, display: "block", mb: 0.5 }}>
-                        Deposit Transaction
-                      </Typography>
-                      <Box sx={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 12px", fontSize: "0.875rem" }}>
-                        <Typography variant="caption" color="text.secondary">Account</Typography>
-                        <Typography variant="body2">{linkedTransactions.destination.accountNameOwner}</Typography>
-                        <Typography variant="caption" color="text.secondary">Description</Typography>
-                        <Typography variant="body2">{linkedTransactions.destination.description}</Typography>
-                        <Typography variant="caption" color="text.secondary">Amount</Typography>
-                        <Typography variant="body2" sx={{ fontWeight: 600 }}>{currencyFormat(linkedTransactions.destination.amount)}</Typography>
-                        <Typography variant="caption" color="text.secondary">Date</Typography>
-                        <Typography variant="body2">{formatDateForDisplay(linkedTransactions.destination.transactionDate)}</Typography>
-                        <Typography variant="caption" color="text.secondary">GUID</Typography>
-                        <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: "0.75rem", wordBreak: "break-all" }}>{linkedTransactions.destination.guid}</Typography>
-                      </Box>
-                    </Paper>
-                  )}
-                </Box>
-              ) : (
-                <Paper variant="outlined" sx={{ p: 1.5 }}>
-                  <Box sx={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "2px 12px" }}>
-                    <Typography variant="caption" color="text.secondary">Withdrawal Account</Typography>
-                    <Typography variant="body2">{selectedTransfer?.sourceAccount}</Typography>
-                    <Typography variant="caption" color="text.secondary">Withdrawal GUID</Typography>
-                    <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: "0.75rem", wordBreak: "break-all" }}>{selectedTransfer?.guidSource ?? "—"}</Typography>
-                    <Typography variant="caption" color="text.secondary">Deposit Account</Typography>
-                    <Typography variant="body2">{selectedTransfer?.destinationAccount}</Typography>
-                    <Typography variant="caption" color="text.secondary">Deposit GUID</Typography>
-                    <Typography variant="body2" sx={{ fontFamily: "monospace", fontSize: "0.75rem", wordBreak: "break-all" }}>{selectedTransfer?.guidDestination ?? "—"}</Typography>
-                  </Box>
-                </Paper>
-              )}
+            )}
           </>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
@@ -611,11 +795,7 @@ export default function Transfers() {
           >
             Cancel
           </Button>
-          <Button
-            variant="contained"
-            color="error"
-            onClick={handleDeleteRow}
-          >
+          <Button variant="contained" color="error" onClick={handleDeleteRow}>
             Delete All 3 Records
           </Button>
         </DialogActions>
@@ -657,7 +837,7 @@ export default function Transfers() {
 
         <Autocomplete
           options={availableSourceAccounts}
-          getOptionLabel={(account: Account) => account.accountNameOwner || ""}
+          getOptionLabel={(account: Account) => formatAccountLabel(account)}
           isOptionEqualToValue={(option, value) =>
             option.accountNameOwner === value?.accountNameOwner
           }
@@ -676,7 +856,7 @@ export default function Transfers() {
 
         <Autocomplete
           options={availableDestinationAccounts}
-          getOptionLabel={(account: Account) => account.accountNameOwner || ""}
+          getOptionLabel={(account: Account) => formatAccountLabel(account)}
           isOptionEqualToValue={(option, value) =>
             option.accountNameOwner === value?.accountNameOwner
           }

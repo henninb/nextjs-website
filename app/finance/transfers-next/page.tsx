@@ -39,6 +39,7 @@ import {
 
 import Transfer from "../../../model/Transfer";
 import Account from "../../../model/Account";
+import { formatAccountLabel } from "../../../utils/accountLabel";
 import { isAssetAccount } from "../../../model/AccountTypeUtils";
 
 import useTransferFetchGql from "../../../hooks/useTransferFetchGql";
@@ -116,7 +117,9 @@ export default function TransfersNextGen() {
 
   useEffect(() => {
     try {
-      setCacheEnabled(localStorage.getItem(TRANSFERS_NEXT_CACHE_ENABLED_KEY) === "true");
+      setCacheEnabled(
+        localStorage.getItem(TRANSFERS_NEXT_CACHE_ENABLED_KEY) === "true",
+      );
     } catch {
       // localStorage may not be available
     }
@@ -221,8 +224,8 @@ export default function TransfersNextGen() {
         firstFewAccounts: fetchedAccounts.slice(0, 3),
       });
 
-      const debitAccounts = fetchedAccounts.filter(
-        (a) => isAssetAccount(a.accountType),
+      const debitAccounts = fetchedAccounts.filter((a) =>
+        isAssetAccount(a.accountType),
       );
       console.log("[TransfersNextGen] Account filtering results:", {
         totalAccounts: fetchedAccounts.length,
@@ -252,9 +255,7 @@ export default function TransfersNextGen() {
       );
     } else if (isSuccessAccounts) {
       setAvailableDestinationAccounts(
-        (fetchedAccounts || []).filter(
-          (a) => isAssetAccount(a.accountType),
-        ),
+        (fetchedAccounts || []).filter((a) => isAssetAccount(a.accountType)),
       );
     }
   }, [selectedSourceAccount, isSuccessAccounts, fetchedAccounts]);
@@ -270,9 +271,7 @@ export default function TransfersNextGen() {
       );
     } else if (isSuccessAccounts) {
       setAvailableSourceAccounts(
-        (fetchedAccounts || []).filter(
-          (a) => isAssetAccount(a.accountType),
-        ),
+        (fetchedAccounts || []).filter((a) => isAssetAccount(a.accountType)),
       );
     }
   }, [selectedDestinationAccount, isSuccessAccounts, fetchedAccounts]);
@@ -607,7 +606,7 @@ export default function TransfersNextGen() {
 
           <Autocomplete
             options={availableSourceAccounts}
-            getOptionLabel={(a: Account) => a.accountNameOwner || ""}
+            getOptionLabel={(a: Account) => formatAccountLabel(a)}
             isOptionEqualToValue={(o, v) =>
               o.accountNameOwner === v?.accountNameOwner
             }
@@ -633,7 +632,7 @@ export default function TransfersNextGen() {
 
           <Autocomplete
             options={availableDestinationAccounts}
-            getOptionLabel={(a: Account) => a.accountNameOwner || ""}
+            getOptionLabel={(a: Account) => formatAccountLabel(a)}
             isOptionEqualToValue={(o, v) =>
               o.accountNameOwner === v?.accountNameOwner
             }
