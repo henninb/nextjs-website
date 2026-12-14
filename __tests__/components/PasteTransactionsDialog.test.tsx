@@ -1,5 +1,11 @@
 import React from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import PasteTransactionsDialog from "../../components/PasteTransactionsDialog";
 import { fetchTransactionsByAccountPaged } from "../../hooks/useTransactionByAccountFetchPaged";
 
@@ -188,5 +194,61 @@ describe("PasteTransactionsDialog — duplicate check", () => {
       screen.getByRole("checkbox", { name: "Select all rows" }),
     ).toBeDisabled();
     expect(screen.getByText(/Possible duplicates: 3/)).toBeInTheDocument();
+  });
+});
+
+describe("PasteTransactionsDialog — server length limits", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    mockInsert.mockReset();
+    mockFetch.mockResolvedValue(page([]));
+  });
+
+  // Description and notes are the first two text inputs in a review row.
+  const rowTextboxes = (description: string) =>
+    within(screen.getByDisplayValue(description).closest("tr")).getAllByRole(
+      "textbox",
+    );
+
+  it("flags notes over 100 characters and blocks insert until shortened", async () => {
+    await pasteAndReview();
+    const notes = rowTextboxes("SAMPLE CAFE")[1];
+
+    fireEvent.change(notes, { target: { value: "x".repeat(111) } });
+
+    expect(
+      screen.getByText("111/100 characters — shorten to 100 or fewer"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 row still have invalid fields/),
+    ).toHaveTextContent(
+      "1 of them has a description over 75 or notes over 100 characters.",
+    );
+    expect(
+      screen.getByRole("button", { name: /Insert 3 Transactions/ }),
+    ).toBeDisabled();
+
+    fireEvent.change(notes, { target: { value: "x".repeat(100) } });
+
+    expect(
+      screen.queryByText(/characters — shorten to/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Insert 3 Transactions/ }),
+    ).toBeEnabled();
+  });
+
+  it("flags a description over 75 characters", async () => {
+    await pasteAndReview();
+    const description = rowTextboxes("SAMPLE GROCER")[0];
+
+    fireEvent.change(description, { target: { value: "y".repeat(76) } });
+
+    expect(
+      screen.getByText("76/75 characters — shorten to 75 or fewer"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Insert 3 Transactions/ }),
+    ).toBeDisabled();
   });
 });

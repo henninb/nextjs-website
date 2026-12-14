@@ -54,6 +54,17 @@ import { normalizeTransactionDate, formatDateForInput } from "./Common";
 
 type DialogStep = "paste" | "categorizing" | "review" | "inserting" | "done";
 
+/** Server-side limits (raspi-finance-endpoint Transaction.kt); longer values are rejected with HTTP 400. */
+export const DESCRIPTION_MAX_LENGTH = 75;
+export const NOTES_MAX_LENGTH = 100;
+
+/** Message for a field over its length limit, or undefined when it fits. */
+function lengthError(value: string, max: number): string | undefined {
+  return value.length > max
+    ? `${value.length}/${max} characters — shorten to ${max} or fewer`
+    : undefined;
+}
+
 interface EditableRow {
   id: string;
   /** 'YYYY-MM-DD' string for <input type="date"> */
@@ -375,8 +386,18 @@ export default function PasteTransactionsDialog({
     (r) => r.parseErrors.length > 0,
   ).length;
   const invalidRows = selectedRows.filter(
-    (r) => !r.date || !r.description.trim() || isNaN(parseFloat(r.amount)),
+    (r) =>
+      !r.date ||
+      !r.description.trim() ||
+      isNaN(parseFloat(r.amount)) ||
+      r.description.length > DESCRIPTION_MAX_LENGTH ||
+      r.notes.length > NOTES_MAX_LENGTH,
   );
+  const tooLongCount = invalidRows.filter(
+    (r) =>
+      r.description.length > DESCRIPTION_MAX_LENGTH ||
+      r.notes.length > NOTES_MAX_LENGTH,
+  ).length;
   const canInsert = invalidRows.length === 0 && selectedRows.length > 0;
 
   /** Ticking selects every row except possible duplicates; unticking clears every row. */
@@ -518,6 +539,8 @@ export default function PasteTransactionsDialog({
               <Alert severity="error" sx={{ mb: 2 }}>
                 {invalidRows.length} row{invalidRows.length !== 1 ? "s" : ""}{" "}
                 still have invalid fields. Fix or remove them before inserting.
+                {tooLongCount > 0 &&
+                  ` ${tooLongCount} of them ${tooLongCount !== 1 ? "have" : "has"} a description over ${DESCRIPTION_MAX_LENGTH} or notes over ${NOTES_MAX_LENGTH} characters.`}
               </Alert>
             )}
 
@@ -557,9 +580,21 @@ export default function PasteTransactionsDialog({
                       const isAmountInvalid =
                         row.amount !== "" && isNaN(amountNum);
                       const isDateInvalid = !row.date;
-                      const isDescInvalid = !row.description.trim();
+                      const descLengthError = lengthError(
+                        row.description,
+                        DESCRIPTION_MAX_LENGTH,
+                      );
+                      const notesLengthError = lengthError(
+                        row.notes,
+                        NOTES_MAX_LENGTH,
+                      );
+                      const isDescInvalid =
+                        !row.description.trim() || !!descLengthError;
                       const hasFieldError =
-                        isAmountInvalid || isDateInvalid || isDescInvalid;
+                        isAmountInvalid ||
+                        isDateInvalid ||
+                        isDescInvalid ||
+                        !!notesLengthError;
                       const hasParseWarning = row.parseErrors.length > 0;
                       const hasInsertError = !!row.insertError;
 
@@ -611,7 +646,19 @@ export default function PasteTransactionsDialog({
                                 <ErrorIcon fontSize="small" color="error" />
                               </Tooltip>
                             ) : hasFieldError ? (
-                              <Tooltip title="Row has invalid fields — fix before inserting">
+                              <Tooltip
+                                title={
+                                  [
+                                    descLengthError &&
+                                      `Description ${descLengthError}`,
+                                    notesLengthError &&
+                                      `Notes ${notesLengthError}`,
+                                  ]
+                                    .filter(Boolean)
+                                    .join("; ") ||
+                                  "Row has invalid fields — fix before inserting"
+                                }
+                              >
                                 <ErrorIcon fontSize="small" color="error" />
                               </Tooltip>
                             ) : row.duplicateOf ? (
@@ -666,9 +713,10 @@ export default function PasteTransactionsDialog({
                               }
                               error={isDescInvalid}
                               helperText={
-                                row.duplicateOf
+                                descLengthError ??
+                                (row.duplicateOf
                                   ? `Possible duplicate of ${describeDuplicate(row.duplicateOf)}`
-                                  : undefined
+                                  : undefined)
                               }
                               sx={{ minWidth: 180 }}
                             />
@@ -682,6 +730,8 @@ export default function PasteTransactionsDialog({
                               onChange={(e) =>
                                 handleRowChange(row.id, "notes", e.target.value)
                               }
+                              error={!!notesLengthError}
+                              helperText={notesLengthError}
                               sx={{ minWidth: 140 }}
                             />
                           </TableCell>

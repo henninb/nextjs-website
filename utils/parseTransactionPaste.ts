@@ -542,10 +542,7 @@ function splitFormatIDescription(raw: string): {
   if (coMatch) {
     return {
       description: coMatch[1].trim(),
-      notes: raw
-        .replace(coMatch[0], " ")
-        .replace(/\s{2,}/g, " ")
-        .trim(),
+      notes: compactAchNotes(raw.replace(coMatch[0], " ")),
     };
   }
   const dividend = raw.match(/^(Deposit Dividend)\b\s*(.*)$/i);
@@ -553,6 +550,21 @@ function splitFormatIDescription(raw: string): {
     return { description: dividend[1], notes: dividend[2].trim() };
   }
   return { description: raw, notes: "" };
+}
+
+/**
+ * Shorten BCU ACH notes so they fit the server's 100-character notes limit,
+ * keeping the identifying parts (payer, type, ID, entry class, trace number):
+ *   "Deposit ACH PAYCO TYPE: PAYROLL ID: 9000000013 Entry Class Code: PPD ACH Trace Number: 021000000000084"
+ *   → "Deposit ACH PAYCO PAYROLL ID: 9000000013 PPD Trace: 021000000000084"
+ */
+function compactAchNotes(notes: string): string {
+  return notes
+    .replace(/\bTYPE:\s*/i, "")
+    .replace(/\bEntry Class Code:\s*/i, "")
+    .replace(/\bACH Trace Number:/i, "Trace:")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 /**

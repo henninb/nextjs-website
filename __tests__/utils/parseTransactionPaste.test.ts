@@ -1874,15 +1874,29 @@ TARGET 1234 PINE HOLLOW MN    Sale    **1111    $30.99`;
         expect(dividend.categoryHint).toBe("banking");
       });
 
-      it("should move the ACH remainder (minus the CO: name) into notes", () => {
+      it("should move the compacted ACH remainder (minus the CO: name) into notes", () => {
         const [row] = parseTransactionPaste(
           blockBcu("021000000000105", "$10.00", "$20.00"),
           "debit",
         );
         expect(row.description).toBe("ACME CORPORATION");
         expect(row.notes).toBe(
-          "Deposit ACH PAYCO TYPE: PAYROLL ID: 9000000013 Entry Class Code: PPD ACH Trace Number: 021000000000105",
+          "Deposit ACH PAYCO PAYROLL ID: 9000000013 PPD Trace: 021000000000105",
         );
+      });
+
+      it("should keep ACH notes within the 100-character server limit for a long payer name", () => {
+        // Real-world shape that the server rejected at 111 characters before compaction.
+        const [row] = parseTransactionPaste(
+          "Sunday, Dec 13\nSunday, Dec 13 -\nd\nDeposit ACH HUMAN SECURITY TYPE: PAYROLL ID: 9111111103 CO: HUMAN SECURITY Entry Class Code: PPD ACH Trace Number: 021000020415813\n, Amount:$4,184.32\n, Balance:$5,000.00\narrow_drop_down\n",
+          "debit",
+        );
+        expect(row.description).toBe("HUMAN SECURITY");
+        expect(row.notes).toBe(
+          "Deposit ACH HUMAN SECURITY PAYROLL ID: 9111111103 PPD Trace: 021000020415813",
+        );
+        expect(row.notes.length).toBeLessThanOrEqual(100);
+        expect(row.categoryHint).toBe("paycheck");
       });
 
       it("should shorten a dividend to 'Deposit Dividend' and move the rate detail into notes", () => {
