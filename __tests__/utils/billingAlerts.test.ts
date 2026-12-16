@@ -287,3 +287,69 @@ describe("getBillingAlerts", () => {
     expect(closingSoon).toBeNull();
   });
 });
+
+describe("utility accounts with a statement cycle", () => {
+  // Connexus-style: closes on the 17th, due the 9th of the next month,
+  // weekend closes move to the nearest weekday.
+  const utility = (overrides: Partial<Account>): Account =>
+    card({
+      accountNameOwner: "test-utility_test",
+      accountType: "utility",
+      billingStatementCloseDay: 17,
+      billingDueDayNextMonth: 9,
+      billingCycleWeekendShift: "nearest",
+      ...overrides,
+    });
+
+  it("computes the due date from the statement cycle", () => {
+    expect(ymd(computeCurrentDueDate(utility({}), NOW))).toBe("2026-12-09");
+  });
+
+  it("computes the next statement close date", () => {
+    expect(ymd(computeNextStatementCloseDate(utility({}), NOW))).toBe(
+      "2026-12-17",
+    );
+  });
+
+  it("moves a Sunday close forward to Monday with nearest", () => {
+    // Jan 17 2027 is a Sunday
+    expect(
+      ymd(computeNextStatementCloseDate(utility({}), new Date(2026, 11, 20))),
+    ).toBe("2027-01-18");
+  });
+
+  it("moves a Saturday close back to Friday with nearest", () => {
+    // Oct 17 2026 is a Saturday
+    expect(
+      ymd(computeNextStatementCloseDate(utility({}), new Date(2026, 9, 1))),
+    ).toBe("2026-10-16");
+  });
+
+  it("raises closing-soon and due-soon alerts", () => {
+    const alerts = getBillingAlerts(utility({}), new Date(2026, 11, 15));
+    expect(alerts.closingSoon?.daysAway).toBe(2);
+    const dueAlerts = getBillingAlerts(utility({}), NOW);
+    expect(dueAlerts.dueSoon?.daysAway).toBe(2);
+  });
+
+  it("skips due-soon when nothing is owed", () => {
+    expect(getBillingAlerts(utility({ cleared: -18.03 }), NOW).dueSoon).toBe(
+      null,
+    );
+  });
+
+  it("returns no close date for a utility without a close day", () => {
+    expect(
+      computeNextStatementCloseDate(
+        utility({ billingStatementCloseDay: undefined }),
+        NOW,
+      ),
+    ).toBeNull();
+  });
+
+  it("still ignores close days on non-utility payables", () => {
+    expect(
+      computeNextStatementCloseDate(utility({ accountType: "mortgage" }), NOW),
+    ).toBeNull();
+  });
+});

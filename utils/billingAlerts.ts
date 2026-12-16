@@ -1,4 +1,4 @@
-// Credit card due-date and statement-close calculations, plus the
+// Credit card and utility due-date and statement-close calculations, plus the
 // "payment due soon" / "statement closing soon" alerts on the accounts page.
 
 import Account from "../model/Account";
@@ -15,6 +15,21 @@ export const CLOSING_SOON_DAYS = 3;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+/**
+ * Accounts billed on a statement cycle: credit cards, and utilities that have
+ * a statement close day configured.
+ */
+function hasStatementCycle(account: Account): boolean {
+  if (isCreditCardAccount(account.accountType)) return true;
+  return (
+    account.accountType === "utility" &&
+    !!(
+      account.billingStatementCloseDay ||
+      account.billingStatementCloseBusinessDay
+    )
+  );
+}
+
 const startOfDay = (d: Date) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
@@ -30,14 +45,18 @@ function applyWeekendShift(d: Date, weekendShift?: string): Date {
   const shift = weekendShift.toLowerCase();
   const dow = d.getDay();
   if (dow === 6) {
-    if (shift === "back" || shift === "back_sat_only")
+    if (shift === "back" || shift === "back_sat_only" || shift === "nearest")
       d.setDate(d.getDate() - 1);
     else if (shift === "forward" || shift === "forward_sat_only")
       d.setDate(d.getDate() + 2);
   } else if (dow === 0) {
     if (shift === "back" || shift === "back_sun_only")
       d.setDate(d.getDate() - 2);
-    else if (shift === "forward" || shift === "forward_sun_only")
+    else if (
+      shift === "forward" ||
+      shift === "forward_sun_only" ||
+      shift === "nearest"
+    )
       d.setDate(d.getDate() + 1);
   }
   return d;
@@ -67,7 +86,8 @@ function computeFixedMonthlyDueDate(dueDay: number, now: Date): Date {
 
 /**
  * Current payment due date, or null when the account lacks billing settings.
- * Credit cards derive it from the statement cycle. Other payable accounts
+ * Credit cards, and utilities with a statement close day, derive it from the
+ * statement cycle. Other payable accounts
  * (mortgages, loans, utilities) with no statement close day but a
  * billingDueDaySameMonth are due on that day every month. A due date of today
  * is still current; the next cycle's date is used only once it has passed.
@@ -76,7 +96,7 @@ export function computeCurrentDueDate(
   account: Account,
   now: Date = new Date(),
 ): Date | null {
-  if (!isCreditCardAccount(account.accountType)) {
+  if (!hasStatementCycle(account)) {
     if (
       isPayableAccount(account.accountType) &&
       account.billingDueDaySameMonth &&
@@ -188,13 +208,13 @@ function statementCloseDateInMonth(
 
 /**
  * The next statement close date on or after today, or null when the account
- * is not a credit card or has no close day configured.
+ * is not a credit card or utility, or has no close day configured.
  */
 export function computeNextStatementCloseDate(
   account: Account,
   now: Date = new Date(),
 ): Date | null {
-  if (!isCreditCardAccount(account.accountType)) return null;
+  if (!hasStatementCycle(account)) return null;
   if (
     !account.billingStatementCloseDay &&
     !account.billingStatementCloseBusinessDay
@@ -256,7 +276,8 @@ export interface BillingAlerts {
 
 /**
  * Billing alerts: "due soon" within DUE_SOON_DAYS of the due date (only when
- * a cleared balance is owed), and, for credit cards, "closing soon" within
+ * a cleared balance is owed), and, for credit cards and utilities with a
+ * statement cycle, "closing soon" within
  * CLOSING_SOON_DAYS of the statement close.
  */
 export function getBillingAlerts(

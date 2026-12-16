@@ -232,7 +232,7 @@ export const AccountSchema = z
     billingDueDaySameMonth: z.number().int().min(1).max(31).optional(),
     billingDueDayNextMonth: z.number().int().min(1).max(31).optional(),
     billingCycleWeekendShift: z
-      .enum(["back", "forward", "back_sat_only"])
+      .enum(["back", "forward", "back_sat_only", "nearest"])
       .optional(),
     taxBucket: z.enum(["pretax", "taxable", "roth"]).optional(),
     creditLimit: z

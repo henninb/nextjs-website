@@ -573,6 +573,10 @@ export default function TransactionsByAccount({
       } else if (shift === "back_sat_only") {
         if (day === 6) result.setDate(result.getDate() - 1); // Sat → Fri only
         // Sunday unchanged
+      } else if (shift === "nearest") {
+        if (day === 6)
+          result.setDate(result.getDate() - 1); // Sat → Fri
+        else if (day === 0) result.setDate(result.getDate() + 1); // Sun → Mon
       }
       return result;
     };
