@@ -1539,7 +1539,7 @@ export default function TransactionsByAccount({
               )}
             </Box>
 
-            {/* Credit Card Billing Section */}
+            {/* Billing Cycle Section */}
             {isCreditCard && creditCardDates && (
               <Fade in={true} timeout={800}>
                 <Box
@@ -1575,7 +1575,7 @@ export default function TransactionsByAccount({
                         flex: 1,
                       }}
                     >
-                      Credit Card Billing Cycle
+                      Billing Cycle
                     </Typography>
                     <ExpandMoreIcon
                       sx={{
