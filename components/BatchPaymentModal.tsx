@@ -154,16 +154,10 @@ const MONTH_NAMES = [
 ];
 const DOW_HEADERS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-// Batch payments are scheduled ahead, so default to next month and roll the
-// year over in December (Dec 2026 -> Jan 2027).
-function getNextMonth(from: Date = new Date()): {
-  year: number;
-  month: number;
-} {
-  const month = from.getMonth();
-  return month === 11
-    ? { year: from.getFullYear() + 1, month: 0 }
-    : { year: from.getFullYear(), month: month + 1 };
+// Batch payments are scheduled ahead: a month earlier than the current one
+// means next year's (in Dec 2026, picking January gives Jan 2027).
+function yearForMonth(month: number, from: Date = new Date()): number {
+  return month < from.getMonth() ? from.getFullYear() + 1 : from.getFullYear();
 }
 const STEPS = ["Configure", "Select Days", "Preview & Submit"];
 
@@ -183,9 +177,11 @@ export default function BatchPaymentModal({
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState(0);
 
-  const [selectedYear, setSelectedYear] = useState(() => getNextMonth().year);
-  const [selectedMonth, setSelectedMonth] = useState(
-    () => getNextMonth().month,
+  const [selectedYear, setSelectedYear] = useState(() =>
+    new Date().getFullYear(),
+  );
+  const [selectedMonth, setSelectedMonth] = useState(() =>
+    new Date().getMonth(),
   );
   const [sourceAccount, setSourceAccount] = useState("");
   const [destinationAccount, setDestinationAccount] = useState("");
@@ -194,12 +190,12 @@ export default function BatchPaymentModal({
 
   useEffect(() => {
     if (!open) return;
-    const next = getNextMonth();
+    const today = new Date();
     setStep(0);
     setSubmitting(false);
     setProgress(0);
-    setSelectedYear(next.year);
-    setSelectedMonth(next.month);
+    setSelectedYear(today.getFullYear());
+    setSelectedMonth(today.getMonth());
     setSourceAccount(defaultSourceAccount || "");
     setDestinationAccount("");
     setDefaultAmounts([1.0, 2.0]);
@@ -370,7 +366,19 @@ export default function BatchPaymentModal({
                   labelId="batch-month-label"
                   value={selectedMonth}
                   label="Month"
-                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                  onChange={(e) => {
+                    const month = Number(e.target.value);
+                    setSelectedMonth(month);
+                    // Only adjust the year while it is this year or next;
+                    // a year picked further out by hand is left alone.
+                    const thisYear = new Date().getFullYear();
+                    if (
+                      selectedYear === thisYear ||
+                      selectedYear === thisYear + 1
+                    ) {
+                      setSelectedYear(yearForMonth(month));
+                    }
+                  }}
                 >
                   {MONTH_NAMES.map((m, i) => (
                     <MenuItem key={m} value={i}>
