@@ -124,6 +124,16 @@ const AccountCacheSchema = z.object({
 
 const ACCOUNTS_CACHE_ENABLED_KEY = "finance_cache_enabled_accounts";
 const ACCOUNTS_CACHE_DATA_KEY = "finance_cached_data_accounts";
+const ACCOUNTS_PIN_PAYMENT_REQUIRED_KEY =
+  "finance-accounts-pin-payment-required";
+// Must match the "Payment Required" quick filter in SearchFilterBar.
+const PAYMENT_REQUIRED_LABEL = "Payment Required";
+const PAYMENT_REQUIRED_FILTERS = {
+  accountType: "liability",
+  activeStatus: "active",
+  balanceStatus: "hasActivity",
+  accountNamePattern: "all",
+} as const;
 
 export default function Accounts() {
   const [message, setMessage] = useState("");
@@ -273,6 +283,36 @@ export default function Accounts() {
       localStorage.getItem(ACCOUNTS_CACHE_ENABLED_KEY) === "true",
     );
   }, []);
+
+  // Pinned default filter: when set, the page opens with the "Payment
+  // Required" quick filter applied. "Clear all" only clears this visit.
+  const [pinnedQuickFilter, setPinnedQuickFilter] = useState<string | null>(
+    null,
+  );
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(ACCOUNTS_PIN_PAYMENT_REQUIRED_KEY) === "true") {
+        setPinnedQuickFilter(PAYMENT_REQUIRED_LABEL);
+        setActiveFilters(PAYMENT_REQUIRED_FILTERS);
+      }
+    } catch {
+      // Storage unavailable (private mode, blocked): keep the unfiltered view.
+    }
+  }, []);
+
+  const handleTogglePinnedQuickFilter = (label: string) => {
+    if (label !== PAYMENT_REQUIRED_LABEL) return;
+    const pin = pinnedQuickFilter !== label;
+    setPinnedQuickFilter(pin ? label : null);
+    if (pin) setActiveFilters(PAYMENT_REQUIRED_FILTERS);
+    try {
+      if (pin) localStorage.setItem(ACCOUNTS_PIN_PAYMENT_REQUIRED_KEY, "true");
+      else localStorage.removeItem(ACCOUNTS_PIN_PAYMENT_REQUIRED_KEY);
+    } catch {
+      // Storage unavailable: the pin applies to this visit only.
+    }
+  };
 
   // Load view preference from localStorage
   useEffect(() => {
@@ -995,6 +1035,8 @@ export default function Accounts() {
                   onClearFilters={handleClearFilters}
                   resultCount={filteredAccounts.length}
                   totalCount={fetchedAccounts?.length || 0}
+                  pinnedQuickFilter={pinnedQuickFilter}
+                  onTogglePinnedQuickFilter={handleTogglePinnedQuickFilter}
                 />
               </Box>
             </Fade>

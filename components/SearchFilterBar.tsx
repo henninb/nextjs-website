@@ -7,6 +7,7 @@ import {
   IconButton,
   Paper,
   Stack,
+  Tooltip,
   Typography,
   useTheme,
   useMediaQuery,
@@ -20,6 +21,8 @@ import PaymentIcon from "@mui/icons-material/Payment";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
+import PushPinIcon from "@mui/icons-material/PushPin";
+import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 
 type FilterState = {
   accountType: "all" | "asset" | "liability";
@@ -42,6 +45,10 @@ type SearchFilterBarProps = {
   onClearFilters: () => void;
   resultCount?: number;
   totalCount?: number;
+  /** Label of the quick filter applied when the page opens, if any. */
+  pinnedQuickFilter?: string | null;
+  /** When set, pinnable quick filters show a pin button that calls this. */
+  onTogglePinnedQuickFilter?: (label: string) => void;
 };
 
 export default function SearchFilterBar({
@@ -52,6 +59,8 @@ export default function SearchFilterBar({
   onClearFilters,
   resultCount,
   totalCount,
+  pinnedQuickFilter = null,
+  onTogglePinnedQuickFilter,
 }: SearchFilterBarProps) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -75,6 +84,7 @@ export default function SearchFilterBar({
         accountNamePattern: "all" as const,
       },
       color: theme.palette.error.main,
+      pinnable: true,
     },
     {
       label: "Needs Attention",
@@ -231,7 +241,9 @@ export default function SearchFilterBar({
 
         {quickFilters.map((preset) => {
           const active = isQuickFilterActive(preset);
-          return (
+          const showPin = !!onTogglePinnedQuickFilter && "pinnable" in preset;
+          const pinned = pinnedQuickFilter === preset.label;
+          const chip = (
             <Chip
               key={preset.label}
               icon={preset.icon}
@@ -262,6 +274,43 @@ export default function SearchFilterBar({
               }}
             />
           );
+          if (!showPin) return chip;
+          return (
+            <Box
+              key={preset.label}
+              sx={{ display: "inline-flex", alignItems: "center", gap: 0.25 }}
+            >
+              {chip}
+              <Tooltip
+                title={
+                  pinned
+                    ? `Opens with ${preset.label} — click to unpin`
+                    : `Pin: open this page with ${preset.label}`
+                }
+              >
+                <IconButton
+                  size="small"
+                  aria-label={`Open page with ${preset.label} filter by default`}
+                  aria-pressed={pinned}
+                  onClick={() => onTogglePinnedQuickFilter(preset.label)}
+                  sx={{
+                    p: 0.5,
+                    color: pinned ? preset.color : theme.palette.text.disabled,
+                    "&:hover": {
+                      color: preset.color,
+                      backgroundColor: `${preset.color}20`,
+                    },
+                  }}
+                >
+                  {pinned ? (
+                    <PushPinIcon sx={{ fontSize: "1rem" }} />
+                  ) : (
+                    <PushPinOutlinedIcon sx={{ fontSize: "1rem" }} />
+                  )}
+                </IconButton>
+              </Tooltip>
+            </Box>
+          );
         })}
 
         {/* Account Type Filters */}
@@ -282,7 +331,9 @@ export default function SearchFilterBar({
         <Chip
           label="Liability"
           onClick={() => handleAccountTypeFilter("liability")}
-          color={activeFilters.accountType === "liability" ? "primary" : "default"}
+          color={
+            activeFilters.accountType === "liability" ? "primary" : "default"
+          }
           variant={
             activeFilters.accountType === "liability" ? "filled" : "outlined"
           }

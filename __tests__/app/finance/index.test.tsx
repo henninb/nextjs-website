@@ -282,4 +282,38 @@ describe("Accounts Component", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Account Overview")).toBeInTheDocument();
   });
+  describe("pinned Payment Required default", () => {
+    const PIN_KEY = "finance-accounts-pin-payment-required";
+    const pinButtonName = /open page with payment required filter by default/i;
+
+    afterEach(() => {
+      localStorage.removeItem(PIN_KEY);
+    });
+
+    it("opens unfiltered and unpinned by default", () => {
+      render(<Accounts />, { wrapper: createWrapper() });
+      expect(
+        screen.getByRole("button", { name: pinButtonName }),
+      ).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("opens pinned when the preference is saved", async () => {
+      localStorage.setItem(PIN_KEY, "true");
+      render(<Accounts />, { wrapper: createWrapper() });
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: pinButtonName }),
+        ).toHaveAttribute("aria-pressed", "true"),
+      );
+    });
+
+    it("saves and removes the preference when the pin is toggled", () => {
+      render(<Accounts />, { wrapper: createWrapper() });
+      const pin = screen.getByRole("button", { name: pinButtonName });
+      fireEvent.click(pin);
+      expect(localStorage.getItem(PIN_KEY)).toBe("true");
+      fireEvent.click(pin);
+      expect(localStorage.getItem(PIN_KEY)).toBeNull();
+    });
+  });
 });

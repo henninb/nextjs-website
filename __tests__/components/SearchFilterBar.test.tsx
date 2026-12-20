@@ -345,4 +345,58 @@ describe("SearchFilterBar", () => {
 
     expect(screen.getByText(/filtered/i)).toBeInTheDocument();
   });
+  describe("pinned quick filter", () => {
+    const pinButtonName = /open page with payment required filter by default/i;
+
+    it("shows no pin button unless a toggle handler is passed", () => {
+      render(
+        <SearchFilterBar
+          searchTerm=""
+          onSearchChange={mockOnSearchChange}
+          activeFilters={defaultFilters}
+          onFilterChange={mockOnFilterChange}
+          onClearFilters={mockOnClearFilters}
+        />,
+      );
+      expect(
+        screen.queryByRole("button", { name: pinButtonName }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("pins only the Payment Required quick filter", () => {
+      render(
+        <SearchFilterBar
+          searchTerm=""
+          onSearchChange={mockOnSearchChange}
+          activeFilters={defaultFilters}
+          onFilterChange={mockOnFilterChange}
+          onClearFilters={mockOnClearFilters}
+          onTogglePinnedQuickFilter={jest.fn()}
+        />,
+      );
+      expect(
+        screen.getAllByRole("button", { name: /by default/i }),
+      ).toHaveLength(1);
+    });
+
+    it("reflects the pinned state and toggles without changing filters", () => {
+      const onToggle = jest.fn();
+      render(
+        <SearchFilterBar
+          searchTerm=""
+          onSearchChange={mockOnSearchChange}
+          activeFilters={defaultFilters}
+          onFilterChange={mockOnFilterChange}
+          onClearFilters={mockOnClearFilters}
+          pinnedQuickFilter="Payment Required"
+          onTogglePinnedQuickFilter={onToggle}
+        />,
+      );
+      const pin = screen.getByRole("button", { name: pinButtonName });
+      expect(pin).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(pin);
+      expect(onToggle).toHaveBeenCalledWith("Payment Required");
+      expect(mockOnFilterChange).not.toHaveBeenCalled();
+    });
+  });
 });
