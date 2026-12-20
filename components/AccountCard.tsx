@@ -22,6 +22,7 @@ import { useRouter } from "next/navigation";
 import Account from "../model/Account";
 import { isAssetAccount } from "../model/AccountTypeUtils";
 import BillingAlertIcons from "./BillingAlertIcons";
+import ValidationDateBadge from "./ValidationDateBadge";
 
 type AccountCardProps = {
   account: Account;
@@ -96,14 +97,6 @@ export default function AccountCard({
       style: "currency",
       currency: "USD",
     }) || "$0.00";
-
-  const formatDate = (date: Date) => {
-    try {
-      return new Date(date).toLocaleDateString("en-US");
-    } catch {
-      return "N/A";
-    }
-  };
 
   return (
     <Card
@@ -336,6 +329,9 @@ export default function AccountCard({
           sx={{
             pt: 2,
             borderTop: `1px solid ${theme.palette.divider}`,
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
           }}
         >
           <Typography
@@ -345,10 +341,14 @@ export default function AccountCard({
               fontSize: "0.7rem",
             }}
           >
-            Last validated:{" "}
-            {account.validationDate
-              ? formatDate(account.validationDate)
-              : "Never"}
+            Last validated:
+          </Typography>
+          <Typography
+            component="div"
+            variant="caption"
+            sx={{ color: theme.palette.text.secondary, fontSize: "0.7rem" }}
+          >
+            <ValidationDateBadge validationDate={account.validationDate} />
           </Typography>
         </Box>
       </CardContent>

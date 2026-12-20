@@ -27,6 +27,7 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import EventNoteIcon from "@mui/icons-material/EventNote";
 import Spinner from "../../components/Spinner";
+import ValidationDateBadge from "../../components/ValidationDateBadge";
 import SnackbarBaseline from "../../components/SnackbarBaseline";
 import ErrorDisplay from "../../components/ErrorDisplay";
 import EmptyState from "../../components/EmptyState";
@@ -703,35 +704,20 @@ export default function Accounts() {
       width: 150,
       headerAlign: "left",
       align: "left",
-      renderCell: (params) => {
-        const val = params.row.validationDate;
-        const ms =
-          val && typeof val === "number" && val < 1e10 ? val * 1000 : val;
-        // validationDate is an instant; show it in the viewer's local timezone
-        const label = val
-          ? new Date(ms).toLocaleDateString("en-US")
-          : "Validate";
-        const isValidating = validatingAccountId === params.row.accountId;
-        return (
-          <Tooltip
-            title={`Validate cleared amount ${currencyFormat(noNaN(params.row.cleared))}`}
-          >
-            <Link
-              component="button"
-              type="button"
-              aria-label={`Validate ${params.row.accountNameOwner}`}
-              disabled={validatingAccountId !== null}
-              onClick={(e) => {
-                e.stopPropagation();
-                handleValidateAccount(params.row as Account);
-              }}
-              sx={{ verticalAlign: "baseline" }}
-            >
-              {isValidating ? "Validating..." : label}
-            </Link>
-          </Tooltip>
-        );
-      },
+      renderCell: (params) => (
+        // validationDate is an instant; shown in the viewer's local timezone
+        <ValidationDateBadge
+          validationDate={params.row.validationDate}
+          ariaLabel={`Validate ${params.row.accountNameOwner}`}
+          actionHint={`click to validate cleared amount ${currencyFormat(noNaN(params.row.cleared))}`}
+          disabled={validatingAccountId !== null}
+          isValidating={validatingAccountId === params.row.accountId}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleValidateAccount(params.row as Account);
+          }}
+        />
+      ),
     },
     {
       field: "daysUntilDue",
