@@ -3580,4 +3580,90 @@ Posted Transactions
       expect(rows[0].amount).toBe(46.37);
     });
   });
+  describe("Format S — Synchrony Bank (Lowe's) credit card", () => {
+    const paste = [
+      "Type    Date    Description    Status    Amount    ",
+      "Type",
+      "Purchase",
+      "DateDec 22, 2026    \uFFFCDescription",
+      "STORE 0000 SAMPLETOWN XX",
+      "",
+      "Status",
+      "Pending",
+      "Amount",
+      "$7.98",
+      "",
+      "Completed",
+      "Type    Date    Description    Status    Amount    ",
+      "Type",
+      "Refund",
+      "DateDec 17, 2026    \uFFFCDescription",
+      "STORE 0000 SAMPLETOWN XX",
+      "",
+      "Status",
+      "Completed",
+      "Amount",
+      "-$15.95",
+      "",
+      "Type",
+      "Payment",
+      "DateDec 8, 2026    \uFFFCDescription",
+      "PAYMENT - THANK YOU",
+      "",
+      "Status",
+      "Completed",
+      "Amount",
+      "-$1.00",
+      "",
+      "Type",
+      "Purchase",
+      "DateNov 29, 2026    \uFFFCDescription",
+      "STORE 0000 SAMPLETOWN XX",
+      "",
+      "Status",
+      "Completed",
+      "Amount",
+      "$1,234.56",
+      "",
+    ].join("\n");
+
+    it("parses every row with date, description and signed amount", () => {
+      const rows = parseTransactionPaste(paste, "credit_card");
+      expect(rows).toHaveLength(4);
+      expect(
+        rows.map((r) => [
+          r.date?.getFullYear(),
+          r.date?.getMonth(),
+          r.date?.getDate(),
+          r.description,
+          r.amount,
+        ]),
+      ).toEqual([
+        [2026, 11, 22, "STORE 0000 SAMPLETOWN XX", 7.98],
+        [2026, 11, 17, "STORE 0000 SAMPLETOWN XX", -15.95],
+        [2026, 11, 8, "PAYMENT - THANK YOU", -1],
+        [2026, 10, 29, "STORE 0000 SAMPLETOWN XX", 1234.56],
+      ]);
+      rows.forEach((r) => expect(r.parseErrors).toEqual([]));
+    });
+
+    it("marks payments as bill_pay transfers and leaves purchases alone", () => {
+      const rows = parseTransactionPaste(paste, "credit_card");
+      expect(rows[2]).toMatchObject({
+        typeHint: "transfer",
+        categoryHint: "bill_pay",
+      });
+      expect(rows[0].typeHint).toBeUndefined();
+      expect(rows[1].typeHint).toBeUndefined();
+    });
+
+    it("flags a row with no amount", () => {
+      const rows = parseTransactionPaste(
+        "Type\nPurchase\nDateDec 22, 2026    Description\nSTORE 0000\nStatus\nPending",
+        "credit_card",
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].parseErrors).toContain("No amount found");
+    });
+  });
 });

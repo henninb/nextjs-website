@@ -241,6 +241,21 @@ export interface ParsedTransactionRow {
 //   3% cash back               ← optional rewards line — ignored
 //   "Payment" rows get type transfer and category bill_pay.
 //
+// Format S — Synchrony Bank (Lowe's card) activity. Every field carries its
+// own label line, and the date and the "Description" label share a line.
+// Recognised only when the paste holds a "DateMMM D, YYYY ... Description" line:
+//   Type    Date    Description    Status    Amount   ← column header — ignored
+//   Type                       ← label
+//   Purchase                   ← type: Purchase / Refund / Payment
+//   DateDec 22, 2026    Description  ← date (label glued on) + next label
+//   STORE 1833 COON RAPID MN   ← description
+//   Status                     ← label
+//   Pending                    ← status (Pending / Completed) — ignored
+//   Amount                     ← label
+//   $7.98                      ← signed amount (refunds and payments are "-$")
+//   "Completed" section headings between rows are ignored.
+//   "Payment" rows get type transfer and category bill_pay.
+//
 // Rules shared by all formats:
 //   • Invisible glyphs (U+FFFC icon placeholders, zero-width characters) are
 //     removed first, so a line holding only one counts as blank.
@@ -313,6 +328,12 @@ const FORMAT_R_DATE =
   /^((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2})(?:\s*[\u2219\u00B7\u2022]\s*(.+))?$/i;
 /** PayPal page text that is never a description: section headings and buttons. */
 const FORMAT_R_NOISE = /^(Pending|Completed|Export)$/i;
+
+/** Synchrony date line: "DateDec 22, 2026    Description" — captures "Dec 22, 2026". */
+const FORMAT_S_DATE =
+  /^Date\s*((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},\s*\d{4})\s*Description\s*$/i;
+/** Synchrony field labels, each on its own line before its value. */
+const FORMAT_S_LABEL = /^(Type|Status|Amount)$/i;
 
 /** Menards BIG Card: bare "Pending" in the date column. */
 const FORMAT_P = /^Pending$/i;
@@ -779,10 +800,81 @@ export function parseTransactionPaste(
   const rows: ParsedTransactionRow[] = [];
   const isWexPaste = FORMAT_Q_MARKER.test(raw);
   const isPaypalPaste = FORMAT_R_TYPED.test(raw.replace(INVISIBLE_GLYPHS, ""));
+  const isSynchronyPaste = lines.some((l) => FORMAT_S_DATE.test(l));
   let i = 0;
 
   while (i < lines.length) {
     const line = lines[i];
+
+    // ── Format S (Synchrony Bank / Lowe's) ──────────────────────────────────
+    // Every value follows its own label line, so only the date line starts a
+    // row; the type sits just above it and the other fields below it.
+    if (isSynchronyPaste) {
+      const s = line.match(FORMAT_S_DATE);
+      if (!s) {
+        i++;
+        continue;
+      }
+      const sErrors: string[] = [];
+      const dateS = parseDateMonthDayYear(s[1].replace(/\s+/g, " "), sErrors);
+
+      // Type: the nearest non-blank line above, when a "Type" label precedes it.
+      let typeS = "";
+      for (let k = i - 1; k >= 0; k--) {
+        if (!lines[k]) continue;
+        let j = k - 1;
+        while (j >= 0 && !lines[j]) j--;
+        if (j >= 0 && /^Type$/i.test(lines[j])) typeS = lines[k];
+        break;
+      }
+
+      // Description, then the labeled fields, up to the next row.
+      let descriptionS = "";
+      let amountS: number | null = null;
+      i++;
+      while (i < lines.length && !FORMAT_S_DATE.test(lines[i])) {
+        const cur = lines[i];
+        if (!cur) {
+          i++;
+          continue;
+        }
+        if (FORMAT_S_LABEL.test(cur)) {
+          const label = cur.toLowerCase();
+          if (label === "type") break; // the next row's type
+          let v = i + 1;
+          while (v < lines.length && !lines[v]) v++;
+          if (label === "amount" && v < lines.length) {
+            amountS = parseFirstAmount(lines[v], isCreditAccount);
+          }
+          i = v + 1;
+          if (label === "amount") break;
+          continue;
+        }
+        if (!descriptionS) descriptionS = cur;
+        i++;
+      }
+      if (!descriptionS) sErrors.push("Description is empty");
+      if (amountS === null) sErrors.push("No amount found");
+
+      const isPaymentS =
+        /^Payments?$/i.test(typeS) || /^PAYMENT\b/i.test(descriptionS);
+      rows.push({
+        id: crypto.randomUUID(),
+        date: dateS,
+        description: descriptionS,
+        notes: "",
+        cardholder: "",
+        amount: amountS,
+        parseErrors: sErrors,
+        ...(isPaymentS
+          ? {
+              typeHint: "transfer" as TransactionType,
+              categoryHint: "bill_pay",
+            }
+          : {}),
+      });
+      continue;
+    }
 
     // ── Format R (PayPal Cashback Mastercard) ───────────────────────────────
     // The description precedes the date, so no other format applies: in a
