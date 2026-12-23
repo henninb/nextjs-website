@@ -34,6 +34,7 @@ import PageHeader from "../../../components/PageHeader";
 import DataGridBase from "../../../components/DataGridBase";
 import ConfirmDialog from "../../../components/ConfirmDialog";
 import FormDialog from "../../../components/FormDialog";
+import USDAmountInput from "../../../components/USDAmountInput";
 import { useFinancePageState } from "../../../hooks/useFinancePageState";
 import { modalTitles, modalBodies } from "../../../utils/modalMessages";
 import { createDeleteColumn } from "../../../utils/createDeleteColumn";
@@ -522,25 +523,29 @@ export default function ValidationAmounts() {
               },
             }}
           />
-          <TextField
+          <USDAmountInput
             label="Amount"
-            type="number"
-            fullWidth
-            margin="normal"
-            value={formData.amount ?? 0}
-            error={!!formErrors.amount}
-            helperText={formErrors.amount}
-            onChange={(e) =>
+            value={formData.amount ? formData.amount : ""}
+            onChange={(value) =>
               setFormData((prev) => ({
                 ...prev,
-                amount: parseFloat(e.target.value),
+                amount:
+                  typeof value === "string" ? parseFloat(value) || 0 : value,
               }))
             }
-            slotProps={{
-              htmlInput: {
-                step: "0.01",
-              },
+            onBlur={() => {
+              const current = parseFloat(String(formData.amount ?? ""));
+              if (!isNaN(current)) {
+                setFormData((prev) => ({
+                  ...prev,
+                  amount: Number(current.toFixed(2)),
+                }));
+              }
             }}
+            fullWidth
+            margin="normal"
+            error={!!formErrors.amount}
+            helperText={formErrors.amount}
           />
           <FormControl
             fullWidth

@@ -3666,4 +3666,127 @@ Posted Transactions
       expect(rows[0].parseErrors).toContain("No amount found");
     });
   });
+  describe("Circle K description cleanup", () => {
+    it("shortens the descriptor to CIRCLEK - city and marks it fuel", () => {
+      const rows = parseTransactionPaste(
+        "12/20/2026    CIRCLEK #1234567/CIRSAMPLETOWN    $40.00",
+        "credit_card",
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        description: "CIRCLEK - sampletown",
+        categoryHint: "fuel",
+        amount: 40,
+      });
+    });
+
+    it("drops a trailing state and handles a missing city", () => {
+      const withState = parseTransactionPaste(
+        "12/20/2026    CIRCLEK #1234567/CIRSAMPLETOWN MN    $40.00",
+        "credit_card",
+      );
+      expect(withState[0].description).toBe("CIRCLEK - sampletown");
+      const noCity = parseTransactionPaste(
+        "12/20/2026    CIRCLE K #1234567    $40.00",
+        "credit_card",
+      );
+      expect(noCity[0]).toMatchObject({
+        description: "CIRCLEK",
+        categoryHint: "fuel",
+      });
+    });
+  });
+  describe("Toast POS prefix cleanup", () => {
+    it.each([
+      ["TST SAMPLE COFFEE -1234", "SAMPLE COFFEE -1234"],
+      ["TST* SAMPLE COFFEE -1234", "SAMPLE COFFEE -1234"],
+      ["TST*SAMPLE COFFEE", "SAMPLE COFFEE"],
+      ["TSTAR DINER", "TSTAR DINER"],
+    ])("%s → %s", (input, expected) => {
+      const rows = parseTransactionPaste(
+        `12/20/2026    ${input}    $5.00`,
+        "credit_card",
+      );
+      expect(rows[0].description).toBe(expected);
+    });
+  });
+  describe("Bills Superette description cleanup", () => {
+    it.each([
+      ["BILL 'S SUPERETTE #8 (G)", "Bills Superette #8"],
+      ["BILL'S SUPERETTE #12", "Bills Superette #12"],
+      ["BILLS SUPERETTE", "Bills Superette"],
+    ])("%s → %s", (input, expected) => {
+      const rows = parseTransactionPaste(
+        `12/20/2026    ${input}    $30.00`,
+        "credit_card",
+      );
+      expect(rows[0].description).toBe(expected);
+    });
+  });
+  describe("Format O — Capital One checking copy variations", () => {
+    const base = [
+      "Date",
+      "Description",
+      "Category",
+      "Amount",
+      "Balance",
+      "Dec",
+      "21",
+      "",
+      "PAYPAL from JANE DOE",
+      "Transfer",
+      "+$1.18",
+      "$51.51",
+      "Dec",
+      "16",
+      "",
+      "SAMPLE CARD",
+      "Transfer",
+      "+$0.28",
+      "$50.33",
+      "Dec",
+      "11",
+      "",
+      "SAMPLE CARD",
+      "Transfer",
+      "+$0.05",
+      "$50.05",
+    ].join("\n");
+
+    const expected = [
+      ["PAYPAL", "from JANE DOE", 1.18, 21],
+      ["SAMPLE CARD", "", 0.28, 16],
+      ["SAMPLE CARD", "", 0.05, 11],
+    ];
+
+    it.each([
+      ["as shown on the site", base],
+      ["with blank lines between every line", base.replace(/\n/g, "\n\n")],
+      ["with a space after the sign", base.replace(/\+\$/g, "+ $")],
+      [
+        "with a non-breaking space after the sign",
+        base.replace(/\+\$/g, "+\u00A0$"),
+      ],
+      ["with carriage-return line breaks", base.replace(/\n/g, "\r")],
+      ["with Unicode line separators", base.replace(/\n/g, "\u2028")],
+    ])("parses the paste %s", (_label, paste) => {
+      const rows = parseTransactionPaste(paste, "checking");
+      expect(
+        rows.map((r) => [r.description, r.notes, r.amount, r.date?.getDate()]),
+      ).toEqual(expected);
+      rows.forEach((r) => {
+        expect(r.parseErrors).toEqual([]);
+        expect(r.typeHint).toBe("transfer");
+      });
+    });
+
+    it("reads a typographic minus as a withdrawal", () => {
+      const rows = parseTransactionPaste(
+        base.replace("+$1.18", "\u2212$1.18"),
+        "checking",
+      );
+      expect(rows).toHaveLength(3);
+      expect(rows[0].amount).toBe(-1.18);
+    });
+  });
 });

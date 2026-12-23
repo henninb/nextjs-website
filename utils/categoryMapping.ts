@@ -87,6 +87,7 @@ export function getCategoryFromDescription(description: string): string {
     desc.includes("ez stop") ||
     desc.includes("anoka gas stop") ||
     desc.includes("circle k") ||
+    desc.includes("circlek") ||
     desc.includes("7-eleven") ||
     desc.includes("7 eleven") ||
     (desc.includes("bp") && !desc.includes("subway"))

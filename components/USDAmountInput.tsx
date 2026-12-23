@@ -2,6 +2,32 @@ import React, { useState, useEffect, useRef } from "react";
 import { TextField, IconButton, Box, styled } from "@mui/material";
 import { AddCircle, RemoveCircle } from "@mui/icons-material";
 
+/**
+ * Turn a pasted dollar figure ("$1,234.56", "-$15.95", "($15.95)", " 7.98 USD")
+ * into the plain form the input accepts ("1234.56", "-15.95"). Returns null
+ * when the text is not a single amount.
+ */
+export function normalizePastedAmount(text: string): string | null {
+  let t = text.trim().replace(/[\u2212\u2013\u2014]/g, "-"); // unicode minus / dashes
+  let negative = false;
+  const paren = t.match(/^\((.*)\)$/);
+  if (paren) {
+    negative = true;
+    t = paren[1];
+  }
+  t = t.replace(/\s*(USD|CR)$/i, "").replace(/[$,\s]/g, "");
+  if (t.startsWith("+")) t = t.slice(1);
+  if (t.startsWith("-")) {
+    negative = !negative;
+    t = t.slice(1);
+  }
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(t)) return null;
+  const num = parseFloat(t);
+  if (isNaN(num)) return null;
+  const fixed = num.toFixed(2);
+  return negative && num !== 0 ? `-${fixed}` : fixed;
+}
+
 interface USDAmountInputProps {
   value: number | string;
   onChange: (value: number | string) => void;
@@ -177,6 +203,18 @@ export default function USDAmountInput({
     }
   };
 
+  // Pasted figures usually carry "$" and thousands separators, which the
+  // keystroke validator above rejects outright — clean them up instead.
+  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    const normalized = normalizePastedAmount(
+      event.clipboardData.getData("text"),
+    );
+    if (normalized === null) return; // let the browser try; the validator decides
+    event.preventDefault();
+    setDisplayValue(normalized);
+    onChange(normalized);
+  };
+
   const handleBlur = () => {
     if (
       displayValue &&
@@ -220,6 +258,7 @@ export default function USDAmountInput({
         onChange={handleInputChange}
         onBlur={handleBlur}
         onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
         disabled={disabled}
         error={error}
         helperText={helperText}

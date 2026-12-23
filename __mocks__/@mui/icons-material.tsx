@@ -27,5 +27,14 @@ export const CancelIcon = createMockIcon("CancelIcon");
 export const ErrorOutlined = createMockIcon("ErrorOutlined");
 export const Refresh = createMockIcon("Refresh");
 
+// USDAmountInput's sign toggle icons. No role here: they sit inside an
+// IconButton, and a second "button" role would change button queries.
+const createDecorativeIcon = (name: string) =>
+  React.forwardRef<HTMLSpanElement, any>((props, ref) =>
+    React.createElement("span", { ...props, ref, "data-testid": name }),
+  );
+export const AddCircle = createDecorativeIcon("AddCircleIcon");
+export const RemoveCircle = createDecorativeIcon("RemoveCircleIcon");
+
 // Default export for any icon not explicitly mocked
 export default createMockIcon("DefaultIcon");

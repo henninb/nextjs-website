@@ -305,7 +305,7 @@ const SIGNED_AMOUNT = /^[+-]\$/;
 const UNSIGNED_AMOUNT = /^\$[\d,]+\.\d{2}$/;
 /** Format C amount line: "$1.89", "-$2.25", "+$3.00", or a bare "1.89" with cents. */
 const FORMAT_C_AMOUNT = /^(?:[+]?-?\$-?[\d,]+(?:\.\d+)?|-?[\d,]+\.\d{2})\b/;
-/** How many lines after the day a Format O block may span before its amount. */
+/** How many non-blank lines after the day a Format O block may span through its amount. */
 const FORMAT_O_LOOKAHEAD = 6;
 
 /** WEX HSA paste marker: its per-row "Show details for $X ..." label or its table header. */
@@ -373,12 +373,27 @@ const MONTH_IDX: Record<string, number> = {
  *      amounts always are. Other formats' unsigned "$1.89" fails this check.
  * So "May" followed by "5" and an unsigned amount is never taken as a header.
  */
+/**
+ * Index of the Format O day line for a month line at `idx`: the next non-blank
+ * line, when it is a day of month (browsers sometimes copy a blank line between
+ * the two). -1 when `idx` is not a month line followed by a day.
+ */
+function formatODayIndex(lines: string[], idx: number): number {
+  if (!FORMAT_O.test(lines[idx])) return -1;
+  let d = idx + 1;
+  while (d < lines.length && !lines[d]) d++;
+  return d < lines.length && FORMAT_O_DAY.test(lines[d]) ? d : -1;
+}
+
 function isFormatOHeader(lines: string[], idx: number): boolean {
-  if (!FORMAT_O.test(lines[idx]) || !FORMAT_O_DAY.test(lines[idx + 1] ?? "")) {
-    return false;
-  }
-  const end = Math.min(lines.length, idx + 2 + FORMAT_O_LOOKAHEAD);
-  for (let k = idx + 2; k < end; k++) {
+  const dayIdx = formatODayIndex(lines, idx);
+  if (dayIdx < 0) return false;
+  // Look ahead a fixed number of non-blank lines, so blank-line padding from
+  // the copy does not push the amount out of reach.
+  let seen = 0;
+  for (let k = dayIdx + 1; k < lines.length && seen < FORMAT_O_LOOKAHEAD; k++) {
+    if (!lines[k]) continue;
+    seen++;
     if (!/^[+-]?\$/.test(lines[k])) continue;
     if (!SIGNED_AMOUNT.test(lines[k])) return false;
     // 4. Capital One follows the signed amount with an unsigned running
@@ -794,9 +809,15 @@ export function parseTransactionPaste(
 ): ParsedTransactionRow[] {
   const isCreditAccount = accountType ? isLiabilityAccount(accountType) : false;
   const isDebitAccount = accountType ? isAssetAccount(accountType) : false;
-  const lines = raw
-    .split("\n")
-    .map((l) => l.replace(INVISIBLE_GLYPHS, "").trim());
+  const lines = raw.split(/\r\n|[\r\n\u2028\u2029]/).map((l) =>
+    l
+      .replace(INVISIBLE_GLYPHS, "")
+      .trim()
+      // Sign glued back onto a leading amount: "+ $1.18" / "+\u00A0$1.18" → "+$1.18",
+      // and a typographic minus ("\u2212$1.18") → "-$1.18".
+      .replace(/^[\u2212\u2012\u2013\u2014]\s*(?=\$)/, "-")
+      .replace(/^([+-])\s+(?=\$)/, "$1"),
+  );
   const rows: ParsedTransactionRow[] = [];
   const isWexPaste = FORMAT_Q_MARKER.test(raw);
   const isPaypalPaste = FORMAT_R_TYPED.test(raw.replace(INVISIBLE_GLYPHS, ""));
@@ -1601,8 +1622,9 @@ export function parseTransactionPaste(
 
       // ── Format O — Capital One checking ──────────────────────────────────────
     } else if (isFormatOHeader(lines, i)) {
-      const date = parseMonthDay(`${line} ${lines[i + 1]}`, errors);
-      i += 2;
+      const dayIdx = formatODayIndex(lines, i);
+      const date = parseMonthDay(`${line} ${lines[dayIdx]}`, errors);
+      i = dayIdx + 1;
 
       // Description, then the optional type column, then the signed amount.
       const blockLines: string[] = [];
@@ -1825,6 +1847,10 @@ export function parseTransactionPaste(
   // drops terminal/register noise ("TARGET 1234 000 0000" → "Target 1234").
   const TARGET_ONLINE = /^TARGET\.?COM\b/i;
   const TARGET_STORE = /^TARGET\b\s*(.*)$/i;
+  // Circle K card descriptor: "CIRCLEK #2746323/CIRRAMSEY" → "CIRCLEK - ramsey".
+  // The city follows the slash with Circle K's "CIR" prefix glued on.
+  const CIRCLE_K =
+    /^CIRCLE\s?K\b\s*(?:#?\d+)?\s*(?:\/\s*(?:CIR)?\s*([A-Za-z][A-Za-z ]*?))?\s*$/i;
   for (const row of rows) {
     // Wells Fargo's newer wording drops "ONLINE" ("TRANSFER FROM ... REF #OP...");
     // normalize it so these rows group with the older "ONLINE TRANSFER" ones.
@@ -1847,6 +1873,25 @@ export function parseTransactionPaste(
       .replace(/,\s*Opens a dialog\b[^,]*/gi, "")
       .trim();
     row.description = row.description.replace(US_STATE_SUFFIX, "");
+    // "BILL 'S SUPERETTE #8 (G)" → "Bills Superette #8" (the "(G)" gas marker is dropped).
+    const superette = row.description.match(
+      /^BILL\s*'?\s*S\s+SUPERETTE\b\s*(#\s*\d+)?/i,
+    );
+    if (superette) {
+      const store = superette[1] ? ` ${superette[1].replace(/\s+/g, "")}` : "";
+      row.description = `Bills Superette${store}`;
+      continue;
+    }
+    // Toast POS prefix: "TST* CARIBOU COFFEE" / "TST CARIBOU COFFEE" → "CARIBOU COFFEE".
+    row.description = row.description.replace(/^TST\s*\*?\s+|^TST\*\s*/i, "");
+
+    const circleK = row.description.match(CIRCLE_K);
+    if (circleK) {
+      const city = (circleK[1] ?? "").trim().toLowerCase();
+      row.description = city ? `CIRCLEK - ${city}` : "CIRCLEK";
+      row.categoryHint = "fuel";
+      continue;
+    }
 
     if (TARGET_ONLINE.test(row.description)) {
       row.description = "Target.com";
