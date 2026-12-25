@@ -1,8 +1,6 @@
 import React from "react";
-import { Chip, Link, Tooltip, Typography } from "@mui/material";
+import { Box, Chip, Link, Tooltip } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
-import ScheduleIcon from "@mui/icons-material/Schedule";
-import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import {
   describeValidationAge,
   getValidationInfo,
@@ -10,7 +8,7 @@ import {
 
 type ValidationDateBadgeProps = {
   validationDate: unknown;
-  /** When set, the badge is a button that starts validation. */
+  /** When set, the date is a button that starts validation. */
   onClick?: (e: React.MouseEvent) => void;
   disabled?: boolean;
   isValidating?: boolean;
@@ -20,9 +18,9 @@ type ValidationDateBadgeProps = {
 };
 
 /**
- * Shows an account's validation date. Today's date renders as plain text (or a
- * link when clickable); stale dates become an amber chip and overdue or never
- * validated ones a red chip, so they stand out when scanning the list.
+ * Shows an account's validation date as plain text (or a link when clickable).
+ * Stale dates get an amber age chip to their right, and overdue or never
+ * validated ones a red chip; recent dates get no chip.
  */
 export default function ValidationDateBadge({
   validationDate,
@@ -38,61 +36,48 @@ export default function ValidationDateBadge({
   const tooltip = actionHint ? `${age} — ${actionHint}` : age;
   const text = isValidating
     ? "Validating..."
-    : (info.label ?? (onClick ? "Validate" : "Never"));
-
-  if (info.status === "current") {
-    return (
-      <Tooltip title={tooltip}>
-        {onClick ? (
-          <Link
-            component="button"
-            type="button"
-            aria-label={ariaLabel}
-            disabled={disabled}
-            onClick={onClick}
-            sx={{ verticalAlign: "baseline" }}
-          >
-            {text}
-          </Link>
-        ) : (
-          <Typography component="span" variant="inherit">
-            {text}
-          </Typography>
-        )}
-      </Tooltip>
-    );
-  }
+    : (info.label ?? (onClick ? "Validate" : null));
 
   const palette =
     info.status === "stale" ? theme.palette.warning : theme.palette.error;
   const isDark = theme.palette.mode === "dark";
-  const fg = isDark ? palette.light : palette.dark;
-  const Icon = info.status === "stale" ? ScheduleIcon : ErrorOutlineIcon;
 
   return (
-    <Tooltip title={tooltip}>
-      <Chip
-        size="small"
-        icon={<Icon />}
-        label={text}
-        aria-label={ariaLabel ? `${ariaLabel} (${age})` : age}
-        onClick={onClick}
-        disabled={disabled}
-        sx={{
-          height: 24,
-          fontWeight: 600,
-          fontSize: "0.75rem",
-          color: fg,
-          backgroundColor: alpha(palette.main, isDark ? 0.18 : 0.12),
-          border: `1px solid ${alpha(palette.main, isDark ? 0.45 : 0.35)}`,
-          "& .MuiChip-icon": { color: fg, fontSize: 16, ml: 0.75 },
-          ...(onClick && {
-            "&:hover, &:focus-visible": {
-              backgroundColor: alpha(palette.main, isDark ? 0.28 : 0.2),
-            },
-          }),
-        }}
-      />
+    <Tooltip title={tooltip} describeChild>
+      <Box
+        component="span"
+        sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}
+      >
+        {onClick ? (
+          <Link
+            component="button"
+            type="button"
+            aria-label={ariaLabel ? `${ariaLabel} (${age})` : undefined}
+            disabled={disabled}
+            onClick={onClick}
+          >
+            {text}
+          </Link>
+        ) : (
+          text && <span>{text}</span>
+        )}
+        {info.status !== "current" && !isValidating && (
+          <Chip
+            component="span"
+            size="small"
+            label={info.daysAgo === null ? "Never" : `${info.daysAgo}d`}
+            sx={{
+              height: 20,
+              fontWeight: 600,
+              fontSize: "0.7rem",
+              color: isDark ? palette.light : palette.dark,
+              backgroundColor: alpha(palette.main, isDark ? 0.18 : 0.12),
+              border: `1px solid ${alpha(palette.main, isDark ? 0.45 : 0.35)}`,
+              "& .MuiChip-label": { px: 0.75 },
+            }}
+          />
+        )}
+      </Box>
     </Tooltip>
   );
 }

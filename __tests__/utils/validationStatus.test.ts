@@ -18,10 +18,17 @@ describe("getValidationInfo", () => {
     );
   });
 
-  it("flags yesterday late at night as stale (calendar days, not 24h)", () => {
+  it("counts calendar days, not 24h periods", () => {
     const info = getValidationInfo(new Date(2026, 11, 19, 23, 59), now);
-    expect(info.status).toBe("stale");
+    expect(info.status).toBe("current");
     expect(info.daysAgo).toBe(1);
+  });
+
+  it("keeps 3 days old as current and flags 4 days old as stale", () => {
+    expect(getValidationInfo(new Date(2026, 11, 17), now).status).toBe(
+      "current",
+    );
+    expect(getValidationInfo(new Date(2026, 11, 16), now).status).toBe("stale");
   });
 
   it("keeps 7 days old as stale and 8 days old as overdue", () => {
@@ -32,7 +39,7 @@ describe("getValidationInfo", () => {
   });
 
   it("treats never validated as overdue", () => {
-    for (const value of [null, undefined, "", "not-a-date"]) {
+    for (const value of [null, undefined, "", "not-a-date", new Date(0)]) {
       const info = getValidationInfo(value, now);
       expect(info.status).toBe("overdue");
       expect(info.daysAgo).toBeNull();

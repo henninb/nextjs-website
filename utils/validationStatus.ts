@@ -8,6 +8,9 @@ export type ValidationInfo = {
   label: string | null;
 };
 
+/** Days old (inclusive) that still count as "current", with no warning. */
+export const CURRENT_MAX_DAYS = 3;
+
 /** Days old (inclusive) that still count as "stale" rather than "overdue". */
 export const STALE_MAX_DAYS = 7;
 
@@ -18,7 +21,10 @@ function toDate(value: unknown): Date | null {
   if (value === null || value === undefined || value === "") return null;
   const ms = typeof value === "number" && value < 1e10 ? value * 1000 : value;
   const date = new Date(ms as string | number | Date);
-  return Number.isNaN(date.getTime()) ? null : date;
+  // New accounts are created with the Unix epoch as a "never validated" marker.
+  return Number.isNaN(date.getTime()) || date.getTime() < MS_PER_DAY
+    ? null
+    : date;
 }
 
 function startOfLocalDay(date: Date): number {
@@ -31,7 +37,7 @@ function startOfLocalDay(date: Date): number {
 
 /**
  * Classifies how out of date an account validation is, by local calendar day:
- * today (or later) is current, 1-7 days old is stale, older or never is overdue.
+ * up to 3 days old is current, 4-7 is stale, older or never is overdue.
  */
 export function getValidationInfo(
   validationDate: unknown,
@@ -45,7 +51,11 @@ export function getValidationInfo(
     Math.round((startOfLocalDay(now) - startOfLocalDay(date)) / MS_PER_DAY),
   );
   const status: ValidationStatus =
-    daysAgo === 0 ? "current" : daysAgo <= STALE_MAX_DAYS ? "stale" : "overdue";
+    daysAgo <= CURRENT_MAX_DAYS
+      ? "current"
+      : daysAgo <= STALE_MAX_DAYS
+        ? "stale"
+        : "overdue";
 
   return { status, daysAgo, label: date.toLocaleDateString("en-US") };
 }
