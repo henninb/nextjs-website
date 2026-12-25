@@ -741,7 +741,7 @@ export default function Accounts() {
     {
       field: "validationDate",
       headerName: "Validation Date",
-      width: 170,
+      width: 150,
       headerAlign: "left",
       align: "left",
       renderCell: (params) => (

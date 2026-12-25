@@ -1,6 +1,7 @@
 import React from "react";
-import { Box, Chip, Link, Tooltip } from "@mui/material";
-import { alpha, useTheme } from "@mui/material/styles";
+import { Box, Link, Tooltip } from "@mui/material";
+import ScheduleIcon from "@mui/icons-material/Schedule";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import {
   describeValidationAge,
   getValidationInfo,
@@ -19,8 +20,8 @@ type ValidationDateBadgeProps = {
 
 /**
  * Shows an account's validation date as plain text (or a link when clickable).
- * Stale dates get an amber age chip to their right, and overdue or never
- * validated ones a red chip; recent dates get no chip.
+ * Stale dates get an amber icon to their right, and overdue or never validated
+ * ones a red icon, styled like BillingAlertIcons; recent dates get no icon.
  */
 export default function ValidationDateBadge({
   validationDate,
@@ -30,54 +31,45 @@ export default function ValidationDateBadge({
   ariaLabel,
   actionHint,
 }: ValidationDateBadgeProps) {
-  const theme = useTheme();
   const info = getValidationInfo(validationDate);
   const age = describeValidationAge(info);
   const tooltip = actionHint ? `${age} — ${actionHint}` : age;
   const text = isValidating
     ? "Validating..."
-    : (info.label ?? (onClick ? "Validate" : null));
+    : (info.label ?? (onClick ? "Validate" : "Never"));
 
-  const palette =
-    info.status === "stale" ? theme.palette.warning : theme.palette.error;
-  const isDark = theme.palette.mode === "dark";
+  const Icon = info.status === "stale" ? ScheduleIcon : ErrorOutlineIcon;
 
   return (
-    <Tooltip title={tooltip} describeChild>
-      <Box
-        component="span"
-        sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}
-      >
-        {onClick ? (
-          <Link
-            component="button"
-            type="button"
-            aria-label={ariaLabel ? `${ariaLabel} (${age})` : undefined}
-            disabled={disabled}
-            onClick={onClick}
-          >
-            {text}
-          </Link>
-        ) : (
-          text && <span>{text}</span>
-        )}
-        {info.status !== "current" && !isValidating && (
-          <Chip
-            component="span"
-            size="small"
-            label={info.daysAgo === null ? "Never" : `${info.daysAgo}d`}
-            sx={{
-              height: 20,
-              fontWeight: 600,
-              fontSize: "0.7rem",
-              color: isDark ? palette.light : palette.dark,
-              backgroundColor: alpha(palette.main, isDark ? 0.18 : 0.12),
-              border: `1px solid ${alpha(palette.main, isDark ? 0.45 : 0.35)}`,
-              "& .MuiChip-label": { px: 0.75 },
-            }}
+    <Box component="span" sx={{ display: "inline-flex", alignItems: "center" }}>
+      <Tooltip title={tooltip} describeChild>
+        <span>
+          {onClick ? (
+            <Link
+              component="button"
+              type="button"
+              aria-label={ariaLabel ? `${ariaLabel} (${age})` : undefined}
+              disabled={disabled}
+              onClick={onClick}
+            >
+              {text}
+            </Link>
+          ) : (
+            text
+          )}
+        </span>
+      </Tooltip>
+      {info.status !== "current" && !isValidating && (
+        <Tooltip title={age}>
+          <Icon
+            fontSize="small"
+            color={info.status === "stale" ? "warning" : "error"}
+            aria-label={age}
+            data-testid={`validation-${info.status}`}
+            sx={{ ml: 1 }}
           />
-        )}
-      </Box>
-    </Tooltip>
+        </Tooltip>
+      )}
+    </Box>
   );
 }

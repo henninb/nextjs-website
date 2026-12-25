@@ -15,18 +15,22 @@ describe("ValidationDateBadge", () => {
     expect(
       screen.getByText(date.toLocaleDateString("en-US")),
     ).toBeInTheDocument();
-    expect(screen.queryByText("3d")).not.toBeInTheDocument();
+    expect(screen.queryByTestId(/^validation-/)).not.toBeInTheDocument();
   });
 
-  it.each([4, 8])("shows the age chip after the date at %i days", (days) => {
+  it.each([
+    [4, "stale"],
+    [8, "overdue"],
+  ])("shows an icon after the date at %i days (%s)", (days, status) => {
     const date = daysAgo(days);
     const onClick = jest.fn();
     render(<ValidationDateBadge validationDate={date} onClick={onClick} />);
     const button = screen.getByRole("button");
-    const chip = screen.getByText(`${days}d`);
+    const icon = screen.getByTestId(`validation-${status}`);
+    expect(icon).toHaveAttribute("aria-label", `Validated ${days} days ago`);
     expect(button).toHaveTextContent(date.toLocaleDateString("en-US"));
     expect(
-      button.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING,
+      button.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     fireEvent.click(button);
     expect(onClick).toHaveBeenCalledTimes(1);
@@ -35,5 +39,6 @@ describe("ValidationDateBadge", () => {
   it("shows Never for an account that was never validated", () => {
     render(<ValidationDateBadge validationDate={new Date(0)} />);
     expect(screen.getByText("Never")).toBeInTheDocument();
+    expect(screen.getByTestId("validation-overdue")).toBeInTheDocument();
   });
 });
