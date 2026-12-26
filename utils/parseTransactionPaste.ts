@@ -1851,6 +1851,9 @@ export function parseTransactionPaste(
   // The city follows the slash with Circle K's "CIR" prefix glued on.
   const CIRCLE_K =
     /^CIRCLE\s?K\b\s*(?:#?\d+)?\s*(?:\/\s*(?:CIR)?\s*([A-Za-z][A-Za-z ]*?))?\s*$/i;
+  // T-Mobile bill: "T Mobile" / "T-MOBILE" / "TMOBILE*..." → "t-mobile.com".
+  // Venues that carry the name (T-Mobile Arena, Park, Center) are left alone.
+  const T_MOBILE = /^T[\s-]?MOBILE\b(?!\s+(?:ARENA|PARK|CENTER)\b)/i;
   for (const row of rows) {
     // Wells Fargo's newer wording drops "ONLINE" ("TRANSFER FROM ... REF #OP...");
     // normalize it so these rows group with the older "ONLINE TRANSFER" ones.
@@ -1890,6 +1893,12 @@ export function parseTransactionPaste(
       const city = (circleK[1] ?? "").trim().toLowerCase();
       row.description = city ? `CIRCLEK - ${city}` : "CIRCLEK";
       row.categoryHint = "fuel";
+      continue;
+    }
+
+    if (T_MOBILE.test(row.description)) {
+      row.description = "t-mobile.com";
+      row.categoryHint = "communication";
       continue;
     }
 

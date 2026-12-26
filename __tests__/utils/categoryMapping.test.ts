@@ -87,6 +87,10 @@ describe("getCategoryFromDescription", () => {
 
   it("should categorize communication providers correctly", () => {
     expect(getCategoryFromDescription("T-Mobile")).toBe("communication");
+    expect(getCategoryFromDescription("T Mobile")).toBe("communication");
+    expect(getCategoryFromDescription("TMobile")).toBe("communication");
+    expect(getCategoryFromDescription("t-mobile.com")).toBe("communication");
+    expect(getCategoryFromDescription("Mobil 1234")).toBe("fuel");
     expect(getCategoryFromDescription("Comcast")).toBe("communication");
     expect(getCategoryFromDescription("Xfinity")).toBe("communication");
     expect(getCategoryFromDescription("Verizon")).toBe("communication");

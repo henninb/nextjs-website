@@ -3710,6 +3710,37 @@ Posted Transactions
       expect(rows[0].description).toBe(expected);
     });
   });
+  describe("T-Mobile description cleanup", () => {
+    it("parses a pending card-site row as t-mobile.com / communication", () => {
+      const rows = parseTransactionPaste(
+        [
+          FORMAT_P_TABLE_HEADER,
+          blockP("T Mobile", "Phone/Cable", "$100.00"),
+        ].join("\n"),
+        "credit_card",
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        description: "t-mobile.com",
+        categoryHint: "communication",
+        amount: 100,
+        cardholder: "Jane",
+      });
+    });
+
+    it.each([
+      ["T-MOBILE", "t-mobile.com"],
+      ["TMOBILE*AUTO PAY", "t-mobile.com"],
+      ["T-Mobile Arena", "T-Mobile Arena"],
+      ["MOBIL 1234", "MOBIL 1234"],
+    ])("%s → %s", (input, expected) => {
+      const rows = parseTransactionPaste(
+        `12/20/2026    ${input}    $5.00`,
+        "credit_card",
+      );
+      expect(rows[0].description).toBe(expected);
+    });
+  });
   describe("Bills Superette description cleanup", () => {
     it.each([
       ["BILL 'S SUPERETTE #8 (G)", "Bills Superette #8"],

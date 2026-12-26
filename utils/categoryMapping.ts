@@ -1,5 +1,7 @@
 export function getCategoryFromDescription(description: string): string {
   const desc = description.toLowerCase().trim();
+  // "T-Mobile", "T Mobile", "TMobile" — must not match the "mobil" gas station rule
+  const isTMobile = /\bt[\s-]?mobile/.test(desc);
 
   // Paycheck / salary (check first — direct deposit is most commonly a paycheck)
   if (
@@ -55,9 +57,7 @@ export function getCategoryFromDescription(description: string): string {
     desc.includes("gas station") ||
     desc.includes("shell") ||
     desc.includes("exxon") ||
-    (desc.includes("mobil") &&
-      !desc.includes("t-mobile") &&
-      !desc.includes("tmobile")) ||
+    (desc.includes("mobil") && !isTMobile) ||
     desc.includes("chevron") ||
     desc.includes("texaco") ||
     desc.includes("fuel") ||
@@ -429,8 +429,7 @@ export function getCategoryFromDescription(description: string): string {
 
   // Communication / phone / internet providers
   if (
-    desc.includes("t-mobile") ||
-    desc.includes("tmobile") ||
+    isTMobile ||
     desc.includes("xfinity") ||
     desc.includes("comcast") ||
     desc.includes("verizon") ||
