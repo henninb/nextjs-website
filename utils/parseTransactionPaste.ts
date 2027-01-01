@@ -1878,6 +1878,17 @@ export function parseTransactionPaste(
       row.description = "ONLINE TRANSFER";
       continue;
     }
+    // Wells Fargo teller deposit: "eDeposit in Branch 12/31/26 04:48:45 PM 100 MAIN ST ..."
+    // (also worded "Branch/Store") → "eDeposit in Branch", time and address to notes.
+    const branchDeposit = row.description.match(
+      /^eDeposit in Branch(?:\/Store)?(?:\s+(.*))?$/i,
+    );
+    if (branchDeposit) {
+      row.notes = (branchDeposit[1] ?? "").trim();
+      row.description = "eDeposit in Branch";
+      row.typeHint = "income";
+      continue;
+    }
     for (const prefix of ["ONLINE TRANSFER", "ATM WITHDRAWAL"]) {
       if (new RegExp(`^${prefix}\\b`, "i").test(row.description)) {
         row.notes = row.description.slice(prefix.length).trim();

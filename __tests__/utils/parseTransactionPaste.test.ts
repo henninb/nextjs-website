@@ -1541,6 +1541,31 @@ Posted Transactions
       ).toBe(true);
     });
 
+    it.each([
+      ["inline amount", "eDeposit in Branch", "    $100.00    $2,000.00"],
+      ["follow-on amount", "eDeposit in Branch", "\n$100.00"],
+      ["Branch/Store wording", "EDEPOSIT IN BRANCH/STORE", "    $100.00"],
+    ])(
+      "should shorten a Wells Fargo branch eDeposit (%s)",
+      (_label, prefix, tail) => {
+        const detail =
+          "12/31/26 04:48:45 PM 100 MAIN ST NW SPRINGFIELD MN 1234";
+        const rows = parseTransactionPaste(
+          `12/31/26    ${prefix} ${detail}${tail}`,
+          "debit",
+        );
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({
+          date: new Date(2026, 11, 31),
+          description: "eDeposit in Branch",
+          notes: detail,
+          amount: 100,
+          typeHint: "income",
+          parseErrors: [],
+        });
+      },
+    );
+
     it("should move Wells Fargo ACH reference IDs and payee name into notes", () => {
       const raw = [
         "Posted Transactions",
