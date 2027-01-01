@@ -3756,6 +3756,21 @@ Posted Transactions
       });
     });
   });
+  describe("Coborns description cleanup", () => {
+    it.each([
+      ["COBORN 'S SUPERSTORE -", "COBORNS SUPERSTORE"],
+      ["COBORN'S SUPERSTORE - 1234", "COBORNS SUPERSTORE"],
+      ["COBORNS SUPERSTORE", "COBORNS SUPERSTORE"],
+      ["COBORN 'S LIQUOR", "COBORNS LIQUOR"],
+    ])("%s → %s", (input, expected) => {
+      const rows = parseTransactionPaste(
+        `Transaction Details for Row 1    01/01/27    ${input}\n#...9999\n$10.00`,
+        "credit_card",
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ description: expected, amount: 10 });
+    });
+  });
   describe("Toast POS prefix cleanup", () => {
     it.each([
       ["TST SAMPLE COFFEE -1234", "SAMPLE COFFEE -1234"],

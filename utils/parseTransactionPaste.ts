@@ -1924,6 +1924,10 @@ export function parseTransactionPaste(
       row.description = `Bills Superette${store}`;
       continue;
     }
+    // "COBORN 'S SUPERSTORE - 1234" → "COBORNS SUPERSTORE" (drops the trailing dash/store number).
+    row.description = row.description
+      .replace(/^COBORN\s*['’]?\s*S\b/i, "COBORNS")
+      .replace(/^(COBORNS\s+SUPERSTORE)\b[\s\d#-]*$/i, "$1");
     // Toast POS prefix: "TST* CARIBOU COFFEE" / "TST CARIBOU COFFEE" → "CARIBOU COFFEE".
     row.description = row.description.replace(/^TST\s*\*?\s+|^TST\*\s*/i, "");
     // "SPO*" POS prefix: "SPO*201TAVERN ANOKA" → "201TAVERN ANOKA".
