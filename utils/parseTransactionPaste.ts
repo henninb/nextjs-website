@@ -93,6 +93,8 @@ export interface ParsedTransactionRow {
 //     ACH:      "CO: <name>" becomes the description; the rest of the line goes to notes.
 //     Dividend: "Deposit Dividend Split Rate Annual Percentage Yield ..." →
 //               "Deposit Dividend" + notes "Split Rate Annual Percentage Yield ...".
+//     Transfer: "Deposit Home Banking Transfer From Share 75 REF # 123" →
+//               "Deposit Home Banking Transfer" + notes "From Share 75 REF # 123".
 //
 // Format J — Amex-style: date + reward/status on same header line, full cardholder name below:
 //   320261330792487268        ← transaction ID — ignored (not a format header)
@@ -571,6 +573,8 @@ function parseDateWeekdayMonthDay(line: string, errors: string[]): Date | null {
  *             "ACME CORPORATION" + the line minus the "CO: name" segment.
  *   Dividend: "Deposit Dividend Split Rate Annual Percentage Yield ..." →
  *             "Deposit Dividend" + "Split Rate Annual Percentage Yield ...".
+ *   Transfer: "Deposit Home Banking Transfer From Share 75 REF # 123" →
+ *             "Deposit Home Banking Transfer" + "From Share 75 REF # 123".
  * Anything else is returned unchanged with empty notes.
  */
 function splitFormatIDescription(raw: string): {
@@ -587,6 +591,12 @@ function splitFormatIDescription(raw: string): {
   const dividend = raw.match(/^(Deposit Dividend)\b\s*(.*)$/i);
   if (dividend) {
     return { description: dividend[1], notes: dividend[2].trim() };
+  }
+  const transfer = raw.match(
+    /^((?:Deposit|Withdrawal) Home Banking Transfer)\b\s*(.*)$/i,
+  );
+  if (transfer) {
+    return { description: transfer[1], notes: transfer[2].trim() };
   }
   return { description: raw, notes: "" };
 }

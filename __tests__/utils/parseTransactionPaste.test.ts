@@ -1940,6 +1940,27 @@ TARGET 1234 PINE HOLLOW MN    Sale    **1111    $30.99`;
         expect(deposit).toMatchObject({ amount: 0.12, typeHint: "income" });
       });
 
+      it.each([
+        ["Deposit Home Banking Transfer", "From Share 12 REF # 10000001"],
+        ["Withdrawal Home Banking Transfer", "To Share 12 REF # 10000002"],
+      ])(
+        "should shorten '%s' and move '%s' into notes",
+        (description, notes) => {
+          const rows = parseTransactionPaste(
+            `Thursday, Dec 31, 2026 -\nd\n${description} ${notes}\n, Amount:$100.00\n, Balance:$1,000.00\narrow_drop_down`,
+            "debit",
+          );
+          expect(rows).toHaveLength(1);
+          expect(rows[0]).toMatchObject({
+            description,
+            notes,
+            amount: 100,
+            typeHint: "transfer",
+            parseErrors: [],
+          });
+        },
+      );
+
       it("should parse headings that include a year and use that year", () => {
         const rows = parseTransactionPaste(
           "Transactions\n\nsearch\nTuesday, Dec 31, 2024\nTuesday, Dec 31, 2024 -\nd\nDeposit Dividend Split Rate Annual Percentage Yield Earned 1.23% from 12/01/24 through 12/31/24\n, Amount:$12.34\n, Balance:$1,000.00\narrow_drop_down\n",
