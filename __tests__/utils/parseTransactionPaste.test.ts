@@ -3762,6 +3762,9 @@ Posted Transactions
       ["TST* SAMPLE COFFEE -1234", "SAMPLE COFFEE -1234"],
       ["TST*SAMPLE COFFEE", "SAMPLE COFFEE"],
       ["TSTAR DINER", "TSTAR DINER"],
+      ["SPO*SAMPLETAVERN", "SAMPLETAVERN"],
+      ["SPO* SAMPLE TAVERN", "SAMPLE TAVERN"],
+      ["SPORTS DINER", "SPORTS DINER"],
     ])("%s → %s", (input, expected) => {
       const rows = parseTransactionPaste(
         `12/20/2026    ${input}    $5.00`,
@@ -3878,6 +3881,43 @@ Posted Transactions
       );
       expect(rows).toHaveLength(3);
       expect(rows[0].amount).toBe(-1.18);
+    });
+  });
+});
+
+describe("Format M — Bank of America rows without the leading label", () => {
+  const raw = [
+    "sort byPosting Date in chronological order↓    sort byDescription in alphabetical order    Type \uFFFCExpand Type of transactions",
+    "sort byAmount in ascending order    Balance",
+    "\uFFFC Pending    Expand transactionSAMPLE GRILL #1234    Type Temporary Transactions",
+    "$12.34    $300.00",
+    "\uFFFC 12/29/2026    Expand transaction for Transaction date: 12/29/2026SAMPLE CAFE SPRINGFIELD MN    Type Purchases",
+    "$17.00    $287.66",
+    "\uFFFC 12/26/2026    Expand transaction for Transaction date: 12/26/2026SPO*SAMPLETAVERN SPRINGFIELD MN    Type Purchases",
+    "$35.00    $270.66",
+    "\uFFFC 12/20/2026    Expand transaction for Transaction date: 12/20/2026SAMPLE PAYMENT    Type Payment",
+    "-$50.00    $235.66",
+  ].join("\n");
+
+  it.each([
+    ["spaces", raw],
+    ["tabs", raw.replace(/ {4}/g, "\t")],
+  ])("parses every row with columns separated by %s", (_label, text) => {
+    const rows = parseTransactionPaste(text, "credit");
+    expect(rows.map((r) => [r.description, r.amount])).toEqual([
+      ["SAMPLE GRILL #1234", 12.34],
+      ["SAMPLE CAFE SPRINGFIELD", 17],
+      ["SAMPLETAVERN SPRINGFIELD", 35],
+      ["SAMPLE PAYMENT", -50],
+    ]);
+    expect(rows[0].parseErrors).toEqual([
+      "Transaction is pending — confirm the posting date",
+    ]);
+    rows.slice(1).forEach((r) => expect(r.parseErrors).toEqual([]));
+    expect(rows[1].date).toEqual(new Date(2026, 11, 29));
+    expect(rows[3]).toMatchObject({
+      typeHint: "transfer",
+      categoryHint: "bill_pay",
     });
   });
 });

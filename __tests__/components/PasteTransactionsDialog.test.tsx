@@ -252,3 +252,38 @@ describe("PasteTransactionsDialog — server length limits", () => {
     ).toBeDisabled();
   });
 });
+
+describe("PasteTransactionsDialog — category overrides", () => {
+  it.each([
+    "OUTBACK #1234",
+    "TEXAS ROADHOUSE #1234 SPRINGFIELD",
+    "BABA SAJ MEDITERRANEAN R SPRINGFIELD",
+    "201TAVERN SPRINGFIELD",
+  ])("categorizes %s as restaurant over the AI", async (description) => {
+    mockInsert.mockReset().mockResolvedValue({});
+    mockFetch.mockReset().mockResolvedValue(page([]));
+    render(
+      <PasteTransactionsDialog
+        open
+        onClose={jest.fn()}
+        accountNameOwner="sample-checking_jane"
+        accountType="checking"
+        categories={["misc", "restaurant"]}
+        onComplete={jest.fn()}
+      />,
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText(/Transaction Details for Row 1/),
+      { target: { value: `11/30/2026\n\n${description}\n$12.34` } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Parse & Categorize/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Insert 1 Transaction/ }),
+    );
+    await waitFor(() => expect(mockInsert).toHaveBeenCalledTimes(1));
+    expect(mockInsert.mock.calls[0][0].newRow).toMatchObject({
+      description,
+      category: "restaurant",
+    });
+  });
+});

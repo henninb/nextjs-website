@@ -52,6 +52,27 @@ describe("getCategoryFromDescription", () => {
     );
   });
 
+  it("should categorize Outback as restaurant", () => {
+    expect(getCategoryFromDescription("OUTBACK #1234")).toBe("restaurant");
+    expect(getCategoryFromDescription("Outback Steakhouse")).toBe("restaurant");
+  });
+
+  it("should categorize Baba Saj and Texas Roadhouse as restaurant", () => {
+    expect(
+      getCategoryFromDescription("BABA SAJ MEDITERRANEAN R SPRINGFIELD"),
+    ).toBe("restaurant");
+    expect(
+      getCategoryFromDescription("TEXAS ROADHOUSE #1234 SPRINGFIELD"),
+    ).toBe("restaurant");
+  });
+
+  it("should categorize 201 Tavern as restaurant", () => {
+    expect(getCategoryFromDescription("SPO*201TAVERN SPRINGFIELD")).toBe(
+      "restaurant",
+    );
+    expect(getCategoryFromDescription("201 Tavern")).toBe("restaurant");
+  });
+
   it("should categorize restaurant descriptions correctly", () => {
     expect(getCategoryFromDescription("McDonald's")).toBe("restaurant");
     expect(getCategoryFromDescription("Pizza Hut Restaurant")).toBe(

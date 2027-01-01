@@ -350,6 +350,10 @@ export function getCategoryFromDescription(description: string): string {
     desc.includes("red robin") ||
     desc.includes("buffet") ||
     desc.includes("texas roadhouse") ||
+    desc.includes("outback") ||
+    desc.includes("baba saj") ||
+    desc.includes("201tavern") ||
+    desc.includes("201 tavern") ||
     desc.includes("perkins") ||
     desc.includes("hardees") ||
     desc.includes("hardee's") ||

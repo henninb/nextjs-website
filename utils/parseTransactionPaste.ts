@@ -168,6 +168,9 @@ export interface ParsedTransactionRow {
 //   -$397.00    $66.89
 //   ↑ balance is the second $ value on the amount line — ignored
 //   ↑ "Type Payment" rows get type transfer and category bill_pay
+//   Some copies omit the leading label, so rows start at the date or "Pending":
+//   12/04/2026    Expand transaction for Transaction date: 12/04/2026DESCRIPTION    Type Purchases
+//   Pending    Expand transactionDESCRIPTION    Type TYPE
 //   Column-header lines above the rows ("Posting Date in chronological order…") are ignored.
 //
 // Format N — Amex website "Activity" table view (bare "MMM D" header, same as
@@ -298,6 +301,13 @@ const FORMAT_L = /^\d{1,2}\/\d{1,2}\/\d{4}$/;
 const US_BANK_PROMO = /extendpay/i;
 /** Bank of America pending-transactions table export. */
 const FORMAT_M = /^Expand transaction for Transaction date:/i;
+/**
+ * The same table copied without its hidden leading label, so the row starts at
+ * the date: "12/29/2026    Expand transaction for Transaction date: 12/29/2026DESC    Type TYPE"
+ * or "Pending    Expand transactionDESC    Type TYPE".
+ */
+const FORMAT_M_SHORT =
+  /^(Pending|\d{1,2}\/\d{1,2}\/\d{4})\s+Expand transaction(?:\s+for Transaction date:\s*(?:Pending|\d{1,2}\/\d{1,2}\/\d{4}))?\s*(\S.*?)\s+(Type\s+\S.*)$/i;
 /** Capital One checking: bare month abbreviation on its own line; the day follows on the next line. */
 const FORMAT_O = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/i;
 /** Day of month, 1–31 (optionally zero-padded). */
@@ -829,7 +839,12 @@ export function parseTransactionPaste(
       // Sign glued back onto a leading amount: "+ $1.18" / "+\u00A0$1.18" → "+$1.18",
       // and a typographic minus ("\u2212$1.18") → "-$1.18".
       .replace(/^[\u2212\u2012\u2013\u2014]\s*(?=\$)/, "-")
-      .replace(/^([+-])\s+(?=\$)/, "$1"),
+      .replace(/^([+-])\s+(?=\$)/, "$1")
+      // Bank of America rows missing their leading label → the full Format M shape.
+      .replace(
+        FORMAT_M_SHORT,
+        "Expand transaction for Transaction date: $1 $2 $1    Expand transaction$2    $3",
+      ),
   );
   const rows: ParsedTransactionRow[] = [];
   const isWexPaste = FORMAT_Q_MARKER.test(raw);
@@ -1911,6 +1926,8 @@ export function parseTransactionPaste(
     }
     // Toast POS prefix: "TST* CARIBOU COFFEE" / "TST CARIBOU COFFEE" → "CARIBOU COFFEE".
     row.description = row.description.replace(/^TST\s*\*?\s+|^TST\*\s*/i, "");
+    // "SPO*" POS prefix: "SPO*201TAVERN ANOKA" → "201TAVERN ANOKA".
+    row.description = row.description.replace(/^SPO\s*\*\s*/i, "");
 
     const circleK = row.description.match(CIRCLE_K);
     if (circleK) {

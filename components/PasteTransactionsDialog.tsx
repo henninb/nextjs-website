@@ -223,6 +223,10 @@ export default function PasteTransactionsDialog({
     const CATEGORY_OVERRIDES: Array<{ pattern: RegExp; category: string }> = [
       { pattern: /^NAVAN,?\s*INC\b/i, category: "banking" },
       { pattern: /^Foreign Currency Purchase\b/i, category: "banking" },
+      {
+        pattern: /^(?:OUTBACK|TEXAS ROADHOUSE|BABA SAJ|201\s*TAVERN)\b/i,
+        category: "restaurant",
+      },
     ];
 
     // Parser-supplied categories (e.g. ACH payroll → "paycheck") come from text
