@@ -85,7 +85,7 @@
     "unrs-resolver@1.12.2": true,
     "@parcel/watcher@2.6.0": true,
     "workerd@1.20260730.1": true,
-    "workerd@1.20261129.1": true,
-    "@swc/core@1.16.32": true
+    "@swc/core@1.16.32": true,
+    "workerd@1.20261217.1": true
   }
 }
