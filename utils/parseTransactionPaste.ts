@@ -88,6 +88,7 @@ export interface ParsedTransactionRow {
 //   BCU variant: a bare "Sunday, Nov 29" day-group heading (no dash, no
 //   description of its own) precedes the per-transaction headers, and a lone
 //   icon letter ("d") sits between each header and its description. Both are skipped.
+//   Headings may also carry a year ("Thursday, Dec 31, 2026 -").
 //   Descriptions are shortened, with the rest moved to notes:
 //     ACH:      "CO: <name>" becomes the description; the rest of the line goes to notes.
 //     Dividend: "Deposit Dividend Split Rate Annual Percentage Yield ..." →
@@ -276,9 +277,9 @@ const FORMAT_C =
 const FORMAT_D = /^\d{2}-\d{2}-\d{4}$/;
 /** "Pending (MM-DD-YYYY)" pending transaction — Target card statement. */
 const FORMAT_H = /^Pending\s*\(\d{2}-\d{2}-\d{4}\)/i;
-/** "Tuesday, Apr 28 -" — weekday+date day-section header with amount on follow-on lines. */
+/** "Tuesday, Apr 28 -" or "Thursday, Dec 31, 2026 -" — weekday+date day-section header with amount on follow-on lines. */
 const FORMAT_I =
-  /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}\s*-?$/i;
+  /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}(?:,\s*\d{4})?\s*-?$/i;
 /** Single-letter icon glyph text (Material icon ligatures) that appears between a Format I header and its description. */
 const FORMAT_I_ICON_ARTIFACT = /^[a-z]$/i;
 /** "MMM DD, YYYY" — comma + full year distinguishes it from Format C's "MMM DD". */
@@ -541,11 +542,12 @@ function parseDateMonthDayYear(line: string, errors: string[]): Date | null {
 
 /**
  * Parse "Tuesday, Apr 28 -" into a Date using the month+day portion.
- * Year is inferred like Format C (current year unless result would be >30 days in the future).
+ * An explicit year ("Thursday, Dec 31, 2026 -") is used as is; otherwise it is
+ * inferred like Format C (current year unless result would be >30 days in the future).
  */
 function parseDateWeekdayMonthDay(line: string, errors: string[]): Date | null {
   const m = line.match(
-    /,\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})/i,
+    /,\s*(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})(?:,\s*(\d{4}))?/i,
   );
   if (!m) {
     errors.push(`Cannot parse date: "${line}"`);
@@ -553,6 +555,7 @@ function parseDateWeekdayMonthDay(line: string, errors: string[]): Date | null {
   }
   const month = MONTH_IDX[m[1].toLowerCase()];
   const day = parseInt(m[2], 10);
+  if (m[3]) return new Date(parseInt(m[3], 10), month, day);
   const now = new Date();
   const year =
     new Date(now.getFullYear(), month, day) >
