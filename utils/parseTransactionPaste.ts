@@ -1882,6 +1882,8 @@ export function parseTransactionPaste(
   // T-Mobile bill: "T Mobile" / "T-MOBILE" / "TMOBILE*..." → "t-mobile.com".
   // Venues that carry the name (T-Mobile Arena, Park, Center) are left alone.
   const T_MOBILE = /^T[\s-]?MOBILE\b(?!\s+(?:ARENA|PARK|CENTER)\b)/i;
+  // Google One: "Google GOOGLE*ONE 14M" / "GOOGLE *Google One" → "Google One".
+  const GOOGLE_ONE = /^(?:GOOGLE\s+)?GOOGLE\s*\*?\s*(?:GOOGLE\s+)?ONE\b/i;
   for (const row of rows) {
     // Wells Fargo's newer wording drops "ONLINE" ("TRANSFER FROM ... REF #OP...");
     // normalize it so these rows group with the older "ONLINE TRANSFER" ones.
@@ -1944,6 +1946,12 @@ export function parseTransactionPaste(
     if (T_MOBILE.test(row.description)) {
       row.description = "t-mobile.com";
       row.categoryHint = "communication";
+      continue;
+    }
+
+    if (GOOGLE_ONE.test(row.description)) {
+      row.description = "Google One";
+      row.categoryHint = "online";
       continue;
     }
 

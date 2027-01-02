@@ -3819,6 +3819,29 @@ Posted Transactions
       expect(rows[0].description).toBe(expected);
     });
   });
+  describe("Google One description cleanup", () => {
+    it.each([
+      ["Google GOOGLE*ONE 14M", "Google One"],
+      ["GOOGLE *Google One", "Google One"],
+      ["GOOGLE*ONE", "Google One"],
+      ["GOOGLE *YouTube", "GOOGLE *YouTube"],
+      ["GOOGLE*ONEPLUS", "GOOGLE*ONEPLUS"],
+    ])("%s → %s", (input, expected) => {
+      const rows = parseTransactionPaste(
+        `Transaction Details for Row 3    01/01/27    ${input}\n#...9999\n$5.00`,
+        "credit_card",
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        description: expected,
+        amount: 5,
+        parseErrors: [],
+      });
+      expect(rows[0].categoryHint).toBe(
+        expected === "Google One" ? "online" : undefined,
+      );
+    });
+  });
   describe("Bills Superette description cleanup", () => {
     it.each([
       ["BILL 'S SUPERETTE #8 (G)", "Bills Superette #8"],
